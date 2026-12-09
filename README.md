@@ -1,0 +1,2 @@
+# geoarqueo-gestor
+Para aplicación
