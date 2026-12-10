@@ -1,4 +1,5 @@
 import './styles/main.css';
+import { dashboard } from './dashboard.js';
 import { supabase } from './services/client.js';
 const root = document.querySelector('#app');
 const roles = new Set(['administrador','revisor','colaborador']);
@@ -20,7 +21,13 @@ function login(message = '') {
     finally{submit.disabled=false;}
   };
 }
+async function logout(button,status){
+  button.disabled=true;
+  try{const {error}=await supabase.auth.signOut();if(error)throw error;revision++;login();}
+  catch{status.textContent='No se pudo cerrar sesión. Intenta nuevamente.';button.disabled=false;}
+}
 function sessionView(session,role,message=''){
+  if(role){dashboard(root,supabase,session,role,logout);return;}
   root.innerHTML='<section class="session"><span class="eyebrow">GeoArqueo Gestor</span><h2 id="heading"></h2><p id="account"></p><p id="role"></p><p class="muted" id="message"></p><button class="secondary" id="logout">Cerrar sesión</button><p class="status" role="status"></p></section>';
   root.querySelector('#heading').textContent=role?'Bienvenido':'Acceso no autorizado';
   root.querySelector('#account').textContent=session.user.email||'Cuenta autenticada';
