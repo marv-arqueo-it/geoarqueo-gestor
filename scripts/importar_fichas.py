@@ -9,7 +9,7 @@ FIELDS = ("id", "nombre", "departamento", "municipio", "region", "temporalidad",
 def literal(value):
     if value is None:
         return "NULL"
-    return "'" + value.replace("'", "''") + "'"
+    return "E'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
 
 def prepare(raw, department):
     records = json.loads(raw)
@@ -40,20 +40,35 @@ def prepare(raw, department):
             raise ValueError(f"{ident}: referencia inválida")
         rows.append(values)
         sources.append((ident, doc, str(start) if start == end else f"{start}-{end}"))
-    sql = ["BEGIN;", "SET LOCAL standard_conforming_strings = on;",
-           "LOCK TABLE public.sitios, public.fuentes IN SHARE ROW EXCLUSIVE MODE;",
-           "CREATE TEMP TABLE carga_sitios (LIKE public.sitios INCLUDING DEFAULTS) ON COMMIT DROP;",
-           "CREATE TEMP TABLE carga_fuentes (sitio_id text, referencia text, pagina text) ON COMMIT DROP;"]
-    for row in rows:
-        sql.append("INSERT INTO carga_sitios (" + ",".join(FIELDS) + ") VALUES (" + ",".join(map(literal,row)) + ");")
-    for row in sources:
-        sql.append("INSERT INTO carga_fuentes VALUES (" + ",".join(map(literal,row)) + ");")
-    sql += [
-        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM carga_sitios c JOIN public.sitios s USING(id) WHERE ROW(c.nombre,c.departamento,c.municipio,c.region,c.temporalidad,c.primer_reporte) IS DISTINCT FROM ROW(s.nombre,s.departamento,s.municipio,s.region,s.temporalidad,s.primer_reporte)) THEN RAISE EXCEPTION 'Conflicto con ficha existente; revisar antes de importar'; END IF; END $$;",
-        "INSERT INTO public.sitios (" + ",".join(FIELDS) + ") SELECT " + ",".join(FIELDS) + " FROM carga_sitios ON CONFLICT(id) DO NOTHING;",
-        "INSERT INTO public.fuentes(sitio_id,referencia,pagina) SELECT c.sitio_id,c.referencia,c.pagina FROM carga_fuentes c WHERE NOT EXISTS (SELECT 1 FROM public.fuentes f WHERE f.sitio_id=c.sitio_id AND f.referencia=c.referencia AND f.pagina IS NOT DISTINCT FROM c.pagina);",
-        "SELECT count(*) AS fichas_presentes FROM carga_sitios c JOIN public.sitios s USING(id);",
-        "COMMIT;"]
+    # Un único bloque atómico, sin tablas temporales.
+    def values(data):
+        return ",\n".join("(" + ",".join(map(literal, row)) + ")" for row in data)
+    body = """DECLARE
+ r record;
+BEGIN
+ LOCK TABLE public.sitios, public.fuentes IN SHARE ROW EXCLUSIVE MODE;
+ FOR r IN SELECT * FROM (VALUES
+""" + values(rows) + """
+ ) AS v(id,nombre,departamento,municipio,region,temporalidad,primer_reporte) LOOP
+ IF EXISTS (SELECT 1 FROM public.sitios s WHERE s.id=r.id AND ROW(s.nombre,s.departamento,s.municipio,s.region,s.temporalidad,s.primer_reporte) IS DISTINCT FROM ROW(r.nombre,r.departamento,r.municipio,r.region,r.temporalidad,r.primer_reporte)) THEN
+ RAISE EXCEPTION 'Conflicto con ficha existente: %', r.id;
+ END IF;
+ INSERT INTO public.sitios(id,nombre,departamento,municipio,region,temporalidad,primer_reporte)
+ VALUES(r.id,r.nombre,r.departamento,r.municipio,r.region,r.temporalidad,r.primer_reporte) ON CONFLICT(id) DO NOTHING;
+ END LOOP;
+ FOR r IN SELECT * FROM (VALUES
+""" + values(sources) + """
+ ) AS v(sitio_id,referencia,pagina) LOOP
+ INSERT INTO public.fuentes(sitio_id,referencia,pagina)
+ SELECT r.sitio_id,r.referencia,r.pagina WHERE NOT EXISTS
+ (SELECT 1 FROM public.fuentes f WHERE f.sitio_id=r.sitio_id AND f.referencia=r.referencia AND f.pagina IS NOT DISTINCT FROM r.pagina);
+ END LOOP;
+END;
+"""
+    tag = "$geoarqueo_v4$"
+    while tag in body:
+        tag = tag[:-1] + "_x$"
+    sql = ["DO " + tag, body, tag + ";"]
     report = {"departamento":department,"registros":len(rows),"ids_unicos":len(seen),"municipio_faltante":sum(not r[3] for r in rows),"referencias":len(sources),"sha256_origen":hashlib.sha256(raw).hexdigest(),"campos_importados":list(FIELDS),"campos_diferidos":sorted(set().union(*(r.keys() for r in records))-set(FIELDS)-{"fuente"}),"estado":"validado localmente; SQL no ejecutado"}
     return "\n".join(sql)+"\n", report
 
