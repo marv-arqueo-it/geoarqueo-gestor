@@ -23,3 +23,10 @@ npm run build
 9. Compilación Vite sin errores.
 ## Evidencia
 Código publicado, sintaxis JS comprobada mediante compilación de función sin imports. No se ha ejecutado Vite, navegador ni autenticación real. No se han cambiado tablas ni configuración de Supabase. Panel de indicadores y catálogo pendientes H05.4–6. Pruebas RLS reales pendientes H05.7. No habilitar colaboradores externos hasta completar aceptación.
+
+## Aceptación del responsable — 2026-12-09
+10/10 pruebas reportadas superadas: carga login, mostrar/ocultar clave, rechazo de clave incorrecta, login administrador, rol administrador, persistencia F5, cierre, F5 sin sesión, móvil, npm run build. Incidencia de conexión resuelta al revisar URL API del proyecto. No equivale a aceptación RLS multirrol.
+## H05.4–H05.6
+Implementados src/dashboard.js, estilos y conexión desde sessionView. Menú por rol; módulos futuros muestran aviso. Inicio y Departamentos consultan sitios paginados en bloques de 100; indicadores calculados en memoria. Catálogo de solo lectura con búsqueda sin acentos, filtros, 12 fichas por página, detalles y fuentes bajo demanda. Sin migraciones ni escrituras de datos. Diseño inicial sin fotografía. Para escala futura, trasladar agregaciones y filtros al servidor.
+## Pruebas pendientes del panel
+Actualizar git pull, npm run dev. Verificar inicio con 110 fichas, 1 departamento, 100 fichas con municipio y 10 pendientes; comparar con SQL. Probar navegación, filtros combinados, búsqueda Acatán, paginación, detalle y fuente, estado vacío, móvil, cierre, recarga y npm run build. Repetir pruebas de roles y RLS H05.7 antes de invitar colaboradores. La compilación aprobada anteriormente corresponde a la versión de login, no al nuevo panel.
