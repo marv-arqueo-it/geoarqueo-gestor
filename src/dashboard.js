@@ -8,6 +8,18 @@ export function dashboard(root, client, session, role, logout) {
   let version=0;
   const tabs=['Inicio','Sitios arqueológicos','Departamentos','Nuevo sitio','Documentación','Mis aportes',...(role!=='colaborador'?['Revisión']:[]),'Fuentes',...(role==='administrador'?['Usuarios','Configuración']:[])];
   for(const name of tabs){const b=el('button',name);const icons={'Inicio':'⌂','Sitios arqueológicos':'▤','Departamentos':'◇','Documentación':'▧','Nuevo sitio':'⊕','Mis aportes':'+','Revisión':'✓','Fuentes':'▧','Usuarios':'♙','Configuración':'⚙'};b.dataset.icon=icons[name];b.onclick=()=>open(name);nav.append(b);}
+  async function territory(){
+    const [d,m]=await Promise.all([client.from('cat_departamentos').select('codigo,nombre').order('nombre'),client.from('cat_municipios').select('codigo,departamento,nombre').order('nombre')]);
+    if(d.error||m.error)throw d.error||m.error;return {d:d.data,m:m.data};
+  }
+  function fill(s,placeholder,values){s.replaceChildren();for(const t of ['',...values]){const o=el('option',t||placeholder);o.value=t;s.append(o);}}
+  function pair(t,d,m){fill(d,'Seleccionar departamento',t.d.map(x=>x.nombre));const refresh=()=>fill(m,'Municipio pendiente',t.m.filter(x=>x.departamento===t.d.find(y=>y.nombre===d.value)?.codigo).map(x=>x.nombre));d.onchange=refresh;refresh();return refresh;}
+  function siteFilters(t,rows,site,form,changed=()=>{}){
+    const d=el('select'),m=el('select');const refreshM=pair(t,d,m);d.options[0].textContent='Todos los departamentos';
+    const refresh=()=>{site.replaceChildren();const o=el('option','Seleccionar sitio');o.value='';site.append(o);for(const s of rows.filter(s=>(!d.value||s.departamento===d.value)&&(!m.value||s.municipio===m.value)).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'))){const o=el('option',s.nombre+' · '+s.departamento+' · '+s.id);o.value=s.id;site.append(o);}changed();};
+    d.onchange=()=>{refreshM();m.options[0].textContent='Todos los municipios';refresh();};m.onchange=refresh;m.options[0].textContent='Todos los municipios';
+    for(const [name,n] of [['Filtrar por departamento',d],['Filtrar por municipio',m]]){const l=el('label',name);l.append(n);form.append(l);}refresh();
+  }
   async function allSites(){
     const rows=[];const size=100;
     for(let start=0;;start+=size){
@@ -22,23 +34,23 @@ export function dashboard(root, client, session, role, logout) {
     content.replaceChildren(el('h1',name));
     if(name==='Revisión'&&role!=='colaborador'){await review(v);return;}
     if(name==='Documentación'){await documentation(v);return;}
-    if(name==='Nuevo sitio'){newSite(v);return;}
+    if(name==='Nuevo sitio'){await newSite(v);return;}
     if(name==='Mis aportes'){await contributions(v);return;}
     if(!['Inicio','Sitios arqueológicos','Departamentos'].includes(name)){content.append(el('p','Módulo previsto para un próximo hito.','muted'));return;}
     const loading=el('p','Consultando PostgreSQL…','muted');content.append(loading);
     try{
-      const rows=await allSites();if(v!==version||!content.isConnected)return;
+      const [rows,t]=await Promise.all([allSites(),territory()]);if(v!==version||!content.isConnected)return;
       loading.remove();
-      if(name==='Sitios arqueológicos'){catalog(rows,v);return;}
-      const groups=new Map();for(const s of rows){const g=groups.get(s.departamento)||{total:0,known:0};g.total++;if(s.municipio?.trim())g.known++;groups.set(s.departamento,g);}
+      if(name==='Sitios arqueológicos'){catalog(rows,v,t);return;}
+      const groups=new Map(t.d.map(d=>[d.nombre,{total:0,known:0}]));for(const s of rows){const g=groups.get(s.departamento)||{total:0,known:0};g.total++;if(s.municipio?.trim())g.known++;groups.set(s.departamento,g);}
       if(name==='Inicio'){
         const known=rows.filter(s=>s.municipio?.trim()).length;
         const cards=el('div',undefined,'metrics');
-        for(const [label,value] of [['Sitios registrados',rows.length],['Departamentos',groups.size],['Fichas con municipio',known],['Municipio pendiente',rows.length-known]]){const card=el('article',undefined,'metric');card.append(el('strong',String(value)),el('span',label));cards.append(card);}
+        for(const [label,value] of [['Sitios registrados',rows.length],['Departamentos incorporados',[...groups.values()].filter(g=>g.total>0).length],['Fichas con municipio',known],['Municipio pendiente',rows.length-known]]){const card=el('article',undefined,'metric');card.append(el('strong',String(value)),el('span',label));cards.append(card);}
         content.append(cards);
       }
       const block=el('article',undefined,'surface');block.append(el('h2','Avance territorial'));
-      for(const [dept,g] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'es'))){const line=el('p',dept+' · '+g.total+' fichas · '+g.known+' con municipio');const bar=el('progress');bar.max=g.total;bar.value=g.known;bar.setAttribute('aria-label','Fichas con municipio en '+dept);block.append(line,bar);}
+      for(const [dept,g] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'es'))){const line=el('p',dept+' · '+g.total+' fichas · '+g.known+' con municipio');const bar=el('progress');bar.max=g.total||1;bar.value=g.known;bar.setAttribute('aria-label','Fichas con municipio en '+dept);block.append(line,bar);}
       if(!groups.size)block.append(el('p','No hay fichas disponibles.'));
       content.append(block);
     }catch{if(v===version&&content.isConnected){loading.textContent='No fue posible consultar los datos.';const retry=el('button','Reintentar','secondary');retry.onclick=()=>open(name);content.append(retry);}}
@@ -46,7 +58,7 @@ export function dashboard(root, client, session, role, logout) {
   async function documentation(v){
     const panel=el('article',undefined,'surface');content.append(panel);panel.append(el('h2','Características y fuentes documentales'));
     try{
-      const rows=await allSites();if(v!==version||!panel.isConnected)return;
+      const [rows,t]=await Promise.all([allSites(),territory()]);if(v!==version||!panel.isConnected)return;
       const form=el('form'),site=el('select'),kind=el('select'),type=el('select'),state=el('select'),evidence=el('textarea'),source=el('textarea'),page=el('input'),status=el('p');
       const options=(s,entries)=>{for(const [k,t] of entries){const o=el('option',t);o.value=k;s.append(o);}};
       options(site,[['','Seleccionar sitio'],...rows.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')).map(s=>[s.id,s.nombre+' · '+s.departamento])]);
@@ -54,22 +66,22 @@ export function dashboard(root, client, session, role, logout) {
       options(type,[['monumentos','Monumentos'],['juego_pelota','Juego de pelota'],['edificios','Edificios'],['arte_rupestre','Arte rupestre'],['plazas','Plazas']]);
       options(state,[['documentado','Documentado'],['no_identificado','No identificado'],['sin_informacion','Sin información'],['destruccion_reportada','Destrucción reportada'],['revision_requerida','Revisión requerida']]);
       const label=(t,n)=>{const l=el('label',t);l.append(n);form.append(l);return l;};
-      label('Sitio',site);label('Tipo de aporte',kind);const extra=[label('Característica',type),label('Estado',state),label('Evidencia',evidence)];label('Fuente documental',source);label('Página (opcional)',page);
+      siteFilters(t,rows,site,form);label('Sitio',site);label('Tipo de aporte',kind);const extra=[label('Característica',type),label('Estado',state),label('Evidencia',evidence)];label('Fuente documental',source);label('Página (opcional)',page);
       site.required=source.required=true;source.maxLength=2000;evidence.maxLength=10000;page.maxLength=100;
       const refresh=()=>{const show=kind.value==='caracteristica';for(const l of extra)l.style.display=show?'':'none';evidence.required=show;};kind.onchange=refresh;refresh();
       const submit=el('button','Enviar para revisión');submit.type='submit';status.setAttribute('role','status');form.append(submit,status);panel.append(form);
       form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;try{const car=kind.value==='caracteristica';const {error}=await client.rpc('proponer_documentacion',{p_sitio:site.value,p_campo:kind.value,p_tipo:car?type.value:null,p_estado:car?state.value:null,p_evidencia:car?evidence.value:null,p_fuente:source.value,p_pagina:page.value||null});if(error)throw error;status.textContent='Propuesta pendiente registrada.';source.value=evidence.value=page.value='';}catch(e){status.textContent='No se pudo registrar: '+e.message;}finally{submit.disabled=false;}};
     }catch{panel.append(el('p','No fue posible cargar el formulario.'));}
   }
-  function newSite(v){
+  async function newSite(v){
     const panel=el('article',undefined,'surface'),form=el('form');content.append(panel);
     panel.append(el('h2','Proponer nuevo sitio arqueológico'),el('p','La incorporación requiere revisión independiente.','muted'),form);
-    const name=el('input'),dept=el('select'),mun=el('input'),source=el('textarea'),page=el('input'),status=el('p');
-    for(const d of ['','Guatemala','Alta Verapaz','Baja Verapaz','Chimaltenango','Chiquimula','El Progreso','Escuintla','Huehuetenango','Izabal','Jalapa','Jutiapa','Petén','Quetzaltenango','Quiché','Retalhuleu','Sacatepéquez','San Marcos','Santa Rosa','Sololá','Suchitepéquez','Totonicapán','Zacapa']){const o=el('option',d||'Seleccionar departamento');o.value=d;dept.append(o);}
+    const name=el('input'),dept=el('select'),mun=el('select'),source=el('textarea'),page=el('input'),status=el('p');
+    let t;try{t=await territory();}catch{panel.append(el('p','No se pudo cargar el catálogo territorial.'));return;}if(v!==version||!panel.isConnected)return;const refreshMunicipios=pair(t,dept,mun);
     name.required=dept.required=source.required=true;name.maxLength=250;mun.maxLength=150;source.maxLength=2000;page.maxLength=100;source.rows=4;
     for(const [t,n] of [['Nombre del sitio',name],['Departamento',dept],['Municipio (opcional)',mun],['Fuente documental',source],['Página (opcional)',page]]){const l=el('label',t);l.append(n);form.append(l);}
     const submit=el('button','Enviar propuesta de nuevo sitio');submit.type='submit';status.setAttribute('role','status');form.append(submit,status);
-    form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;status.textContent='Enviando…';try{const {error}=await client.rpc('proponer_sitio',{p_nombre:name.value,p_departamento:dept.value,p_municipio:mun.value||null,p_fuente:source.value,p_pagina:page.value||null});if(error)throw error;if(v===version&&panel.isConnected){form.reset();status.textContent='Propuesta pendiente registrada. Consulta Mis aportes.';}}catch(e){status.textContent='No se pudo registrar: '+(e.message||'Error');}finally{submit.disabled=false;}};
+    form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;status.textContent='Enviando…';try{const {error}=await client.rpc('proponer_sitio',{p_nombre:name.value,p_departamento:dept.value,p_municipio:mun.value||null,p_fuente:source.value,p_pagina:page.value||null});if(error)throw error;if(v===version&&panel.isConnected){form.reset();refreshMunicipios();status.textContent='Propuesta pendiente registrada. Consulta Mis aportes.';}}catch(e){status.textContent='No se pudo registrar: '+(e.message||'Error');}finally{submit.disabled=false;}};
   }
   async function review(v){
     const panel=el('article',undefined,'surface');content.append(panel);
@@ -83,7 +95,7 @@ export function dashboard(root, client, session, role, logout) {
       for(const a of data){
         const site=sites.find(s=>s.id===a.sitio_id),d=el('details',undefined,'site'),body=el('div',undefined,'site-body');
         d.append(el('summary',(site?.nombre||a.sitio_id||a.valor?.nombre||'Nuevo sitio')+' · '+a.campo+' · '+a.estado),body);
-        for(const [k,val] of [['Autor',a.autor],['Fecha',a.creado_en],['Valor al proponer',a.valor?.base],['Valor vigente',site?.[a.campo]],['Detalle documental',['fuente','caracteristica'].includes(a.campo)?JSON.stringify(a.valor):null],['Propuesta',a.campo==='nuevo_sitio'?[a.valor?.nombre,a.valor?.departamento,a.valor?.municipio].filter(Boolean).join(' · '):a.valor?.valor],['Fuente',a.fuente],['Página',a.pagina],['Observación',a.observacion]]){const p=el('p');p.append(el('strong',k+': '),document.createTextNode(val==null?'Sin información':String(val)));body.append(p);}
+        for(const [k,val] of [['Autor',a.autor],['Fecha',a.creado_en],['Valor al proponer',a.campo==='departamento'?JSON.stringify(a.valor?.base):a.valor?.base],['Valor vigente',a.campo==='departamento'?[site?.departamento,site?.municipio].filter(Boolean).join(' · '):site?.[a.campo]],['Detalle documental',['fuente','caracteristica'].includes(a.campo)?JSON.stringify(a.valor):null],['Propuesta',['nuevo_sitio','departamento'].includes(a.campo)?[a.valor?.nombre,a.valor?.departamento,a.valor?.municipio].filter(Boolean).join(' · '):a.valor?.valor],['Fuente',a.fuente],['Página',a.pagina],['Observación',a.observacion]]){const p=el('p');p.append(el('strong',k+': '),document.createTextNode(val==null?'Sin información':String(val)));body.append(p);}
         if(a.estado==='pendiente'&&a.autor!==session.user.id){
           const form=el('form'),label=el('label','Justificación obligatoria'),note=el('textarea'),msg=el('p');note.required=true;note.maxLength=2000;label.append(note);form.append(label);
           const reject=el('button','Rechazar aporte','secondary'),approve=el('button','Aprobar aporte','primary');reject.type=approve.type='button';msg.setAttribute('role','status');
@@ -99,16 +111,16 @@ export function dashboard(root, client, session, role, logout) {
     const panel=el('article',undefined,'surface');content.append(panel);
     panel.append(el('h2','Nuevo aporte'),el('p','La propuesta no modifica la ficha original.','muted'));
     try{
-      const rows=await allSites();if(v!==version||!panel.isConnected)return;
+      const [rows,t]=await Promise.all([allSites(),territory()]);if(v!==version||!panel.isConnected)return;
       const form=el('form'),site=el('select'),field=el('select'),value=el('textarea'),source=el('textarea'),page=el('input'),status=el('p'),base=el('p');
-      const fields={nombre:'Nombre',municipio:'Municipio',region:'Región',temporalidad:'Temporalidad',primer_reporte:'Primer reporte',hallazgos:'Hallazgos'};
+      const fields={nombre:'Nombre',departamento:'Departamento y municipio',municipio:'Municipio',region:'Región',temporalidad:'Temporalidad',primer_reporte:'Primer reporte',hallazgos:'Hallazgos'};
       function option(s,k,t){const o=el('option',t);o.value=k;s.append(o);}
       option(site,'','Seleccionar sitio');for(const s of rows.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')))option(site,s.id,s.nombre+' · '+s.departamento+' · '+s.id);
       for(const [k,t] of Object.entries(fields))option(field,k,t);
       function label(t,n){const l=el('label',t);l.append(n);form.append(l);}
       site.required=true;value.required=true;value.maxLength=10000;source.required=true;source.maxLength=2000;page.maxLength=100;value.rows=5;source.rows=3;
-      label('Sitio arqueológico',site);label('Campo',field);form.append(base);label('Información propuesta',value);label('Fuente documental',source);label('Página (opcional)',page);
-      const refreshBase=()=>{base.textContent='Valor vigente: '+(rows.find(s=>s.id===site.value)?.[field.value]||'Sin información');};site.onchange=field.onchange=refreshBase;refreshBase();
+      siteFilters(t,rows,site,form);label('Sitio arqueológico',site);label('Campo',field);form.append(base);label('Información propuesta',value);const td=el('select'),tm=el('select');const refreshM=pair(t,td,tm);label('Departamento propuesto',td);label('Municipio propuesto',tm);label('Fuente documental',source);label('Página (opcional)',page);
+      const refreshBase=()=>{const s=rows.find(s=>s.id===site.value),geo=['departamento','municipio'].includes(field.value);base.textContent='Valor vigente: '+(geo?[s?.departamento,s?.municipio].filter(Boolean).join(' · '):s?.[field.value]||'Sin información');value.parentElement.style.display=geo?'none':'';value.required=!geo;td.parentElement.style.display=geo?'':'none';tm.parentElement.style.display=geo?'':'none';td.required=geo;td.disabled=field.value==='municipio';td.value=s?.departamento||'';refreshM();tm.value=s?.municipio||'';};site.onchange=field.onchange=refreshBase;refreshBase();
       const submit=el('button','Enviar aporte para revisión');submit.type='submit';status.setAttribute('role','status');form.append(submit,status);panel.append(form);
       const history=el('article',undefined,'surface');content.append(history);
       async function loadHistory(){
@@ -117,10 +129,10 @@ export function dashboard(root, client, session, role, logout) {
         if(v!==version||!history.isConnected)return;
         if(error){history.append(el('p','No fue posible consultar los aportes.'));return;}
         if(!data.length)history.append(el('p','Todavía no hay aportes.'));
-        for(const a of data){const d=el('details',undefined,'site');d.append(el('summary',(rows.find(s=>s.id===a.sitio_id)?.nombre||a.sitio_id||a.valor?.nombre||'Nuevo sitio')+' · '+(fields[a.campo]||a.campo)+' · '+a.estado),el('p',String(a.campo==='nuevo_sitio'?[a.valor?.nombre,a.valor?.departamento,a.valor?.municipio].filter(Boolean).join(' · '):a.valor?.valor??JSON.stringify(a.valor))),el('p',a.fuente),el('p',a.creado_en));history.append(d);}
+        for(const a of data){const d=el('details',undefined,'site');d.append(el('summary',(rows.find(s=>s.id===a.sitio_id)?.nombre||a.sitio_id||a.valor?.nombre||'Nuevo sitio')+' · '+(fields[a.campo]||a.campo)+' · '+a.estado),el('p',String(['nuevo_sitio','departamento'].includes(a.campo)?[a.valor?.nombre,a.valor?.departamento,a.valor?.municipio].filter(Boolean).join(' · '):a.valor?.valor??JSON.stringify(a.valor))),el('p',a.fuente),el('p',a.creado_en));history.append(d);}
       }
       form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;status.textContent='Enviando…';try{
-        const {error}=await client.rpc('crear_aporte',{p_sitio:site.value,p_campo:field.value,p_valor:value.value,p_fuente:source.value,p_pagina:page.value||null});
+        const geo=['departamento','municipio'].includes(field.value);const {error}=geo?await client.rpc('proponer_territorio',{p_sitio:site.value,p_departamento:td.value,p_municipio:tm.value||null,p_fuente:source.value,p_pagina:page.value||null}):await client.rpc('crear_aporte',{p_sitio:site.value,p_campo:field.value,p_valor:value.value,p_fuente:source.value,p_pagina:page.value||null});
         if(error)throw error;status.textContent='Aporte registrado como pendiente.';value.value=source.value=page.value='';await loadHistory();
       }catch{status.textContent='No se pudo registrar el aporte. Verifica los datos y la migración del servidor.';}finally{submit.disabled=false;}};
       await loadHistory();
@@ -130,7 +142,7 @@ export function dashboard(root, client, session, role, logout) {
     const controls=el('div',undefined,'filters'),search=el('input'),dept=el('select'),mun=el('select'),period=el('select');
     search.placeholder='Buscar por nombre o ID';search.setAttribute('aria-label','Buscar sitio');
     function options(select,label,values){select.replaceChildren();const first=el('option',label);first.value='';select.append(first);for(const value of [...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'))){const o=el('option',value);o.value=value;select.append(o);}select.setAttribute('aria-label',label);}
-    options(dept,'Todos los departamentos',rows.map(s=>s.departamento));options(mun,'Todos los municipios',rows.map(s=>s.municipio));options(period,'Todas las temporalidades',rows.map(s=>s.temporalidad));
+    options(dept,'Todos los departamentos',t.d.map(d=>d.nombre));options(mun,'Todos los municipios',rows.map(s=>s.municipio));options(period,'Todas las temporalidades',rows.map(s=>s.temporalidad));
     const clear=el('button','Limpiar filtros','secondary');clear.onclick=()=>{search.value='';dept.value='';options(mun,'Todos los municipios',rows.map(s=>s.municipio));period.value='';page=0;render();};controls.append(search,dept,mun,period,clear);content.append(controls);
     const count=el('p',undefined,'muted'),list=el('div'),paging=el('div',undefined,'paging');content.append(count,list,paging);let page=0;
     const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
