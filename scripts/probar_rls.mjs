@@ -20,8 +20,9 @@ try{
  }
  const allowed=['administrador','revisor','colaborador'].includes(expected);
  for(const table of ['sitios','fuentes']){
- const {count,error}=await client.from(table).select('*',{count:'exact',head:true});
- check(table,allowed?!error&&count>0:expected==='anonimo'?(error?.code==='42501'||(!error&&count===0)):!error&&count===0);
+ const {data,count,error,status}=await client.from(table).select('id',{count:'exact'}).limit(1);
+ console.log('Diagnóstico '+table+': '+JSON.stringify({status,count,filas:data?.length??null,codigo:error?.code??null,mensaje:error?.message??null}));
+ check(table,allowed?!error&&count>0&&data?.length===1:expected==='anonimo'?((error?.code==='42501'&&[401,403].includes(status))||(!error&&count===0&&data?.length===0)):!error&&count===0&&data?.length===0);
  }
  if(expected!=='anonimo'){
  const {data,error}=await client.from('perfiles').select('id');
