@@ -27,21 +27,21 @@ BEGIN
  -- Subtransacciones: si una escritura inesperadamente funciona, abortar toda la prueba.
  BEGIN UPDATE public.sitios SET nombre=nombre WHERE id=v_site; RAISE EXCEPTION 'FAIL UPDATE sitios'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN DELETE FROM public.sitios WHERE id=v_site; RAISE EXCEPTION 'FAIL DELETE sitios'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- BEGIN INSERT INTO publiv_aportes(sitio_id,campo,valor,fuente,autor) VALUES(v_site,'municipio','{"valor":"PRUEBA"}',v_marker,v_b); RAISE EXCEPTION 'FAIL autor explícito'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- BEGIN INSERT INTO publiv_aportes(sitio_id,campo,valor,fuente,estado) VALUES(v_site,'municipio','{"valor":"PRUEBA"}',v_marker,'aprobado'); RAISE EXCEPTION 'FAIL estado explícito'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN INSERT INTO public.aportes(sitio_id,campo,valor,fuente,autor) VALUES(v_site,'municipio','{"valor":"PRUEBA"}',v_marker,v_b); RAISE EXCEPTION 'FAIL autor explícito'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN INSERT INTO public.aportes(sitio_id,campo,valor,fuente,estado) VALUES(v_site,'municipio','{"valor":"PRUEBA"}',v_marker,'aprobado'); RAISE EXCEPTION 'FAIL estado explícito'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  IF u IN(v_a,v_b) THEN
- INSERT INTO publiv_aportes(sitio_id,campo,valor,fuente) VALUES(v_site,'municipio','{"valor":"PRUEBA NO PUBLICAR"}',v_marker) RETURNING id INTO aid;
- IF NOT EXISTS(SELECT 1 FROM publiv_aportes WHERE id=aid AND autor=u AND estado='pendiente') THEN RAISE EXCEPTION 'FAIL aporte propio'; END IF;
+ INSERT INTO public.aportes(sitio_id,campo,valor,fuente) VALUES(v_site,'municipio','{"valor":"PRUEBA NO PUBLICAR"}',v_marker) RETURNING id INTO aid;
+ IF NOT EXISTS(SELECT 1 FROM public.aportes WHERE id=aid AND autor=u AND estado='pendiente') THEN RAISE EXCEPTION 'FAIL aporte propio'; END IF;
  END IF;
- BEGIN UPDATE publiv_aportes SET estado='aprobado' WHERE fuente=v_marker; RAISE EXCEPTION 'FAIL UPDATE aportes'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- BEGIN DELETE FROM publiv_aportes WHERE fuente=v_marker; RAISE EXCEPTION 'FAIL DELETE aportes'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN UPDATE public.aportes SET estado='aprobado' WHERE fuente=v_marker; RAISE EXCEPTION 'FAIL UPDATE aportes'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN DELETE FROM public.aportes WHERE fuente=v_marker; RAISE EXCEPTION 'FAIL DELETE aportes'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  END LOOP;
  FOREACH u IN ARRAY ARRAY[v_a,v_b,v_r,v_adm] LOOP
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
  PERFORM set_config('request.jwt.claims',json_build_object('sub',u,'role','authenticated')::text,true);
- SELECT count(*) INTO n FROM publiv_aportes WHERE fuente=v_marker;
+ SELECT count(*) INTO n FROM public.aportes WHERE fuente=v_marker;
  IF u IN(v_a,v_b) THEN
- IF n<>1 OR EXISTS(SELECT 1 FROM publiv_aportes WHERE fuente=v_marker AND autor<>u) THEN RAISE EXCEPTION 'FAIL aislamiento colaborador'; END IF;
+ IF n<>1 OR EXISTS(SELECT 1 FROM public.aportes WHERE fuente=v_marker AND autor<>u) THEN RAISE EXCEPTION 'FAIL aislamiento colaborador'; END IF;
  ELSE
  IF n<>2 THEN RAISE EXCEPTION 'FAIL lectura revisor/admin'; END IF;
  END IF;
