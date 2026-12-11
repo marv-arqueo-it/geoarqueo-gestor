@@ -1,0 +1,10 @@
+# H05.7 — Seguridad multirrol
+Estado: preparado, no ejecutado. Usar cuentas de prueba creadas por administrador en Auth; asignar perfiles por UUID mediante SQL Editor. No guardar contraseñas ni tokens en GitHub. Preferir entorno aislado para pruebas de escritura.
+## Preparación
+Crear revisor, colaborador A, colaborador B y usuario sin perfil. Confirmar correo. Insertar perfiles solo para los tres primeros con sus UUID reales. No modificar perfil administrador.
+## Pruebas de interfaz
+Administrador: menú completo. Revisor: revisión visible, usuarios/configuración ocultos. Colaborador: revisión/usuarios/configuración ocultos. Sin perfil: acceso denegado, cierre disponible. Anónimo: login.
+## Pruebas de API/RLS
+Usar cliente Supabase con clave publicable y sesión real de cada cuenta, nunca service_role ni SQL Editor privilegiado como evidencia RLS. Anónimo y sin perfil: no obtener fichas ni fuentes. Los tres roles autorizados: leer sitios y fuentes. Colaborador A y B: cada uno solo lee aportes propios; revisor y administrador leen ambos. Probar en entorno aislado inserción válida de aporte pendiente y denegación al especificar autor/estado, UPDATE/DELETE directo de sitios y aportes. Verificar que no cambió ningún registro. Auditoría: colaborador no obtiene filas; revisor y administrador pueden leer. Distinguir resultado vacío por RLS de error de permisos. No confundir menú oculto con seguridad de API.
+## Aceptación
+Registrar cuenta/rol (sin secretos), operación, resultado esperado, resultado real, fecha y evidencia sanitizada. No habilitar colaboradores externos hasta aprobar pruebas. H05.4–6: captura del responsable confirma menú y 110 fichas; restantes pruebas pendientes. H05.8: iconos, menú fijo, limpiar filtros y municipio pendiente publicados; verificar navegador y build. Logo y nombre pendientes.
