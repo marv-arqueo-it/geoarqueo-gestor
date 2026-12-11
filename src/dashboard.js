@@ -6,8 +6,8 @@ export function dashboard(root, client, session, role, logout) {
   root.querySelector('#role').textContent=role;
   root.querySelector('#logout').onclick=()=>logout(root.querySelector('#logout'),root.querySelector('#logout-status'));
   let version=0;
-  const tabs=['Inicio','Sitios arqueológicos','Departamentos','Mis aportes',...(role!=='colaborador'?['Revisión']:[]),'Fuentes',...(role==='administrador'?['Usuarios','Configuración']:[])];
-  for(const name of tabs){const b=el('button',name);const icons={'Inicio':'⌂','Sitios arqueológicos':'▤','Departamentos':'◇','Mis aportes':'+','Revisión':'✓','Fuentes':'▧','Usuarios':'♙','Configuración':'⚙'};b.dataset.icon=icons[name];b.onclick=()=>open(name);nav.append(b);}
+  const tabs=['Inicio','Sitios arqueológicos','Departamentos','Nuevo sitio','Mis aportes',...(role!=='colaborador'?['Revisión']:[]),'Fuentes',...(role==='administrador'?['Usuarios','Configuración']:[])];
+  for(const name of tabs){const b=el('button',name);const icons={'Inicio':'⌂','Sitios arqueológicos':'▤','Departamentos':'◇','Nuevo sitio':'⊕','Mis aportes':'+','Revisión':'✓','Fuentes':'▧','Usuarios':'♙','Configuración':'⚙'};b.dataset.icon=icons[name];b.onclick=()=>open(name);nav.append(b);}
   async function allSites(){
     const rows=[];const size=100;
     for(let start=0;;start+=size){
@@ -21,6 +21,7 @@ export function dashboard(root, client, session, role, logout) {
     for(const b of nav.children)b.setAttribute('aria-current',b.textContent===name?'page':'false');
     content.replaceChildren(el('h1',name));
     if(name==='Revisión'&&role!=='colaborador'){await review(v);return;}
+    if(name==='Nuevo sitio'){newSite(v);return;}
     if(name==='Mis aportes'){await contributions(v);return;}
     if(!['Inicio','Sitios arqueológicos','Departamentos'].includes(name)){content.append(el('p','Módulo previsto para un próximo hito.','muted'));return;}
     const loading=el('p','Consultando PostgreSQL…','muted');content.append(loading);
@@ -41,6 +42,16 @@ export function dashboard(root, client, session, role, logout) {
       content.append(block);
     }catch{if(v===version&&content.isConnected){loading.textContent='No fue posible consultar los datos.';const retry=el('button','Reintentar','secondary');retry.onclick=()=>open(name);content.append(retry);}}
   }
+  function newSite(v){
+    const panel=el('article',undefined,'surface'),form=el('form');content.append(panel);
+    panel.append(el('h2','Proponer nuevo sitio arqueológico'),el('p','La incorporación requiere revisión independiente.','muted'),form);
+    const name=el('input'),dept=el('select'),mun=el('input'),source=el('textarea'),page=el('input'),status=el('p');
+    for(const d of ['','Guatemala','Alta Verapaz','Baja Verapaz','Chimaltenango','Chiquimula','El Progreso','Escuintla','Huehuetenango','Izabal','Jalapa','Jutiapa','Petén','Quetzaltenango','Quiché','Retalhuleu','Sacatepéquez','San Marcos','Santa Rosa','Sololá','Suchitepéquez','Totonicapán','Zacapa']){const o=el('option',d||'Seleccionar departamento');o.value=d;dept.append(o);}
+    name.required=dept.required=source.required=true;name.maxLength=250;mun.maxLength=150;source.maxLength=2000;page.maxLength=100;source.rows=4;
+    for(const [t,n] of [['Nombre del sitio',name],['Departamento',dept],['Municipio (opcional)',mun],['Fuente documental',source],['Página (opcional)',page]]){const l=el('label',t);l.append(n);form.append(l);}
+    const submit=el('button','Enviar propuesta de nuevo sitio');submit.type='submit';status.setAttribute('role','status');form.append(submit,status);
+    form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;status.textContent='Enviando…';try{const {error}=await client.rpc('proponer_sitio',{p_nombre:name.value,p_departamento:dept.value,p_municipio:mun.value||null,p_fuente:source.value,p_pagina:page.value||null});if(error)throw error;if(v===version&&panel.isConnected){form.reset();status.textContent='Propuesta pendiente registrada. Consulta Mis aportes.';}}catch(e){status.textContent='No se pudo registrar: '+(e.message||'Error');}finally{submit.disabled=false;}};
+  }
   async function review(v){
     const panel=el('article',undefined,'surface');content.append(panel);
     panel.append(el('h2','Bandeja de revisión'),el('p','Decisión interna; no autoriza publicación.','muted'));
@@ -52,8 +63,8 @@ export function dashboard(root, client, session, role, logout) {
       status.textContent=data.length+' aportes recientes (máximo 100)';
       for(const a of data){
         const site=sites.find(s=>s.id===a.sitio_id),d=el('details',undefined,'site'),body=el('div',undefined,'site-body');
-        d.append(el('summary',(site?.nombre||a.sitio_id||'Nuevo sitio')+' · '+a.campo+' · '+a.estado),body);
-        for(const [k,val] of [['Autor',a.autor],['Fecha',a.creado_en],['Valor al proponer',a.valor?.base],['Valor vigente',site?.[a.campo]],['Propuesta',a.valor?.valor],['Fuente',a.fuente],['Página',a.pagina],['Observación',a.observacion]]){const p=el('p');p.append(el('strong',k+': '),document.createTextNode(val==null?'Sin información':String(val)));body.append(p);}
+        d.append(el('summary',(site?.nombre||a.sitio_id||a.valor?.nombre||'Nuevo sitio')+' · '+a.campo+' · '+a.estado),body);
+        for(const [k,val] of [['Autor',a.autor],['Fecha',a.creado_en],['Valor al proponer',a.valor?.base],['Valor vigente',site?.[a.campo]],['Propuesta',a.campo==='nuevo_sitio'?[a.valor?.nombre,a.valor?.departamento,a.valor?.municipio].filter(Boolean).join(' · '):a.valor?.valor],['Fuente',a.fuente],['Página',a.pagina],['Observación',a.observacion]]){const p=el('p');p.append(el('strong',k+': '),document.createTextNode(val==null?'Sin información':String(val)));body.append(p);}
         if(a.estado==='pendiente'&&a.autor!==session.user.id){
           const form=el('form'),label=el('label','Justificación obligatoria'),note=el('textarea'),msg=el('p');note.required=true;note.maxLength=2000;label.append(note);form.append(label);
           const reject=el('button','Rechazar aporte','secondary'),approve=el('button','Aprobar aporte','primary');reject.type=approve.type='button';msg.setAttribute('role','status');
@@ -87,7 +98,7 @@ export function dashboard(root, client, session, role, logout) {
         if(v!==version||!history.isConnected)return;
         if(error){history.append(el('p','No fue posible consultar los aportes.'));return;}
         if(!data.length)history.append(el('p','Todavía no hay aportes.'));
-        for(const a of data){const d=el('details',undefined,'site');d.append(el('summary',(rows.find(s=>s.id===a.sitio_id)?.nombre||a.sitio_id||'Nuevo sitio')+' · '+(fields[a.campo]||a.campo)+' · '+a.estado),el('p',String(a.valor?.valor??'')),el('p',a.fuente),el('p',a.creado_en));history.append(d);}
+        for(const a of data){const d=el('details',undefined,'site');d.append(el('summary',(rows.find(s=>s.id===a.sitio_id)?.nombre||a.sitio_id||a.valor?.nombre||'Nuevo sitio')+' · '+(fields[a.campo]||a.campo)+' · '+a.estado),el('p',String(a.campo==='nuevo_sitio'?[a.valor?.nombre,a.valor?.departamento,a.valor?.municipio].filter(Boolean).join(' · '):a.valor?.valor??'')),el('p',a.fuente),el('p',a.creado_en));history.append(d);}
       }
       form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;status.textContent='Enviando…';try{
         const {error}=await client.rpc('crear_aporte',{p_sitio:site.value,p_campo:field.value,p_valor:value.value,p_fuente:source.value,p_pagina:page.value||null});
