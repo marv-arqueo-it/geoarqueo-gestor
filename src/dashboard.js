@@ -6,8 +6,8 @@ export function dashboard(root, client, session, role, logout) {
   root.querySelector('#role').textContent=role;
   root.querySelector('#logout').onclick=()=>logout(root.querySelector('#logout'),root.querySelector('#logout-status'));
   let version=0;
-  const tabs=['Inicio','Sitios arqueológicos','Departamentos','Nuevo sitio','Documentación','Mis aportes',...(role!=='colaborador'?['Revisión']:[]),'Fuentes',...(role==='administrador'?['Usuarios','Configuración']:[])];
-  for(const name of tabs){const b=el('button',name);const icons={'Inicio':'⌂','Sitios arqueológicos':'▤','Departamentos':'◇','Documentación':'▧','Nuevo sitio':'⊕','Mis aportes':'+','Revisión':'✓','Fuentes':'▧','Usuarios':'♙','Configuración':'⚙'};b.dataset.icon=icons[name];b.onclick=()=>open(name);nav.append(b);}
+  const tabs=['Inicio','Sitios arqueológicos','Departamentos','Nuevo sitio','Documentación','Archivo fotográfico','Mis aportes',...(role!=='colaborador'?['Revisión']:[]),'Fuentes',...(role==='administrador'?['Usuarios','Configuración']:[])];
+  for(const name of tabs){const b=el('button',name);const icons={'Inicio':'⌂','Sitios arqueológicos':'▤','Departamentos':'◇','Archivo fotográfico':'▣','Documentación':'▧','Nuevo sitio':'⊕','Mis aportes':'+','Revisión':'✓','Fuentes':'▧','Usuarios':'♙','Configuración':'⚙'};b.dataset.icon=icons[name];b.onclick=()=>open(name);nav.append(b);}
   async function territory(){
     const [d,m]=await Promise.all([client.from('cat_departamentos').select('codigo,nombre').order('nombre'),client.from('cat_municipios').select('codigo,departamento,nombre').order('nombre')]);
     if(d.error||m.error)throw d.error||m.error;return {d:d.data,m:m.data};
@@ -33,6 +33,7 @@ export function dashboard(root, client, session, role, logout) {
     for(const b of nav.children)b.setAttribute('aria-current',b.textContent===name?'page':'false');
     content.replaceChildren(el('h1',name));
     if(name==='Revisión'&&role!=='colaborador'){await review(v);return;}
+    if(name==='Archivo fotográfico'){await photos(v);return;}
     if(name==='Documentación'){await documentation(v);return;}
     if(name==='Nuevo sitio'){await newSite(v);return;}
     if(name==='Mis aportes'){await contributions(v);return;}
@@ -54,6 +55,33 @@ export function dashboard(root, client, session, role, logout) {
       if(!groups.size)block.append(el('p','No hay fichas disponibles.'));
       content.append(block);
     }catch{if(v===version&&content.isConnected){loading.textContent='No fue posible consultar los datos.';const retry=el('button','Reintentar','secondary');retry.onclick=()=>open(name);content.append(retry);}}
+  }
+  async function photos(v){
+    const panel=el('article',undefined,'surface');content.append(panel);panel.append(el('h2','Archivo fotográfico privado'),el('p','La aprobación documental no autoriza publicación.','muted'));
+    try{
+      const [rows,t]=await Promise.all([allSites(),territory()]);if(v!==version||!panel.isConnected)return;
+      const form=el('form'),site=el('select'),status=el('p'),fields={};
+      siteFilters(t,rows,site,form);site.required=true;
+      const label=(title,n)=>{const l=el('label',title);l.append(n);form.append(l);};
+      label('Sitio arqueológico',site);
+      for(const [key,title,tag,required,max] of [['titulo','Título','input',true,250],['descripcion','Descripción','textarea',true,4000],['autor','Autor original (o desconocido)','input',true,250],['titular','Titular de derechos (o desconocido)','input',true,250],['fuente','Fuente documental','textarea',true,2000],['credito','Crédito de publicación','input',false,500],['evidencia','Evidencia de autorización','textarea',false,4000],['fecha','Fecha de captura','input',false,0]]){const n=el(tag);n.required=required;if(max)n.maxLength=max;fields[key]=n;label(title,n);}
+      fields.fecha.type='date';const tipo=el('select'),licencia=el('select'),file=el('input');
+      fill(tipo,'Seleccionar tipo',['fotografia','plano','croquis','mapa','ilustracion']);fill(licencia,'Seleccionar licencia',['pendiente','derechos_reservados','permiso_expreso','CC BY 4.0','CC BY-SA 4.0','CC0','dominio_publico']);tipo.required=licencia.required=true;licencia.value='pendiente';
+      file.type='file';file.accept='image/jpeg,image/png,image/webp';file.required=true;label('Tipo',tipo);label('Licencia',licencia);label('Original privado (JPG, PNG, WebP; máximo 5 MiB)',file);
+      const submit=el('button','Registrar archivo para revisión');submit.type='submit';status.setAttribute('role','status');form.append(submit,status);panel.append(form);
+      const list=el('article',undefined,'surface');content.append(list);
+      async function load(){
+        const {data,error}=await client.from('archivos').select('*').order('creado_en',{ascending:false}).limit(100);if(v!==version||!list.isConnected)return;
+        list.replaceChildren(el('h2',role==='colaborador'?'Mis archivos':'Archivo y revisión'));
+        if(error){list.append(el('p',error.message));return;}
+        for(const a of data){const d=el('details',undefined,'site'),b=el('div',undefined,'site-body');d.append(el('summary',a.titulo+' · '+a.estado),b);for(const k of ['sitio_id','descripcion','tipo','autor','titular','fuente','licencia','credito','evidencia_autorizacion','fecha_captura','colaborador','observacion'])b.append(el('p',k+': '+(a[k]??'Sin información')));
+          const preview=el('button','Ver original privado','secondary');preview.type='button';preview.onclick=async()=>{const {data,error}=await client.storage.from('aportes-privados').createSignedUrl(a.ruta,60);if(error){b.append(el('p',error.message));return;}const img=el('img');img.alt=a.titulo;img.style.maxWidth='100%';img.referrerPolicy='no-referrer';img.src=data.signedUrl;b.append(img);};b.append(preview);
+          if(role!=='colaborador'&&a.colaborador!==session.user.id&&a.estado==='pendiente'){const note=el('textarea'),msg=el('p');note.placeholder='Justificación obligatoria';b.append(note);const buttons=[];for(const decision of ['aprobado','rechazado']){const btn=el('button',decision==='aprobado'?'Aprobar archivo':'Rechazar archivo');buttons.push(btn);btn.onclick=async()=>{if(!note.value.trim()||!confirm('Confirmar '+decision+' (sin publicar)'))return;buttons.forEach(x=>x.disabled=true);try{const {error}=await client.rpc('revisar_archivo',{p_id:a.id,p_decision:decision,p_observacion:note.value});if(error)throw error;await load();}catch(e){msg.textContent=e.message;buttons.forEach(x=>x.disabled=false);}};b.append(btn);}b.append(msg);}list.append(d);}
+      }
+      form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;const f=file.files[0],ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[f?.type];if(!ext||!f.size||f.size>5242880){status.textContent='Archivo inválido o superior a 5 MiB.';return;}submit.disabled=true;let uploaded=false,registered=false;const ruta=session.user.id+'/'+crypto.randomUUID()+'.'+ext;
+        try{status.textContent='Subiendo original privado…';const up=await client.storage.from('aportes-privados').upload(ruta,f,{upsert:false,contentType:f.type});if(up.error)throw up.error;uploaded=true;const p={p_sitio:site.value,p_ruta:ruta,p_tipo:tipo.value,p_licencia:licencia.value};for(const [k,n] of Object.entries(fields))p['p_'+k]=n.value||null;const {error}=await client.rpc('registrar_archivo',p);if(error)throw error;registered=true;form.reset();status.textContent='Archivo registrado como pendiente.';await load();}catch(e){status.textContent='Error: '+e.message;if(uploaded&&!registered){const cleanup=await client.storage.from('aportes-privados').remove([ruta]);if(cleanup.error)status.textContent+=' · Revisar archivo sin registrar: '+ruta;}}finally{submit.disabled=false;}};
+      await load();
+    }catch(e){panel.append(el('p','No se pudo cargar el archivo fotográfico: '+e.message));}
   }
   async function documentation(v){
     const panel=el('article',undefined,'surface');content.append(panel);panel.append(el('h2','Características y fuentes documentales'));
