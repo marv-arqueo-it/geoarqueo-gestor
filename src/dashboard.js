@@ -7,7 +7,7 @@ export function dashboard(root, client, session, role, logout) {
   root.querySelector('#logout').onclick=()=>logout(root.querySelector('#logout'),root.querySelector('#logout-status'));
   let version=0;
   const tabs=['Inicio','Sitios arqueológicos','Departamentos','Mis aportes',...(role!=='colaborador'?['Revisión']:[]),'Fuentes',...(role==='administrador'?['Usuarios','Configuración']:[])];
-  for(const name of tabs){const b=el('button',name);b.onclick=()=>open(name);nav.append(b);}
+  for(const name of tabs){const b=el('button',name);const icons={'Inicio':'⌂','Sitios arqueológicos':'▤','Departamentos':'◇','Mis aportes':'+','Revisión':'✓','Fuentes':'▧','Usuarios':'♙','Configuración':'⚙'};b.dataset.icon=icons[name];b.onclick=()=>open(name);nav.append(b);}
   async function allSites(){
     const rows=[];const size=100;
     for(let start=0;;start+=size){
@@ -44,14 +44,14 @@ export function dashboard(root, client, session, role, logout) {
     search.placeholder='Buscar por nombre o ID';search.setAttribute('aria-label','Buscar sitio');
     function options(select,label,values){select.replaceChildren();const first=el('option',label);first.value='';select.append(first);for(const value of [...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'))){const o=el('option',value);o.value=value;select.append(o);}select.setAttribute('aria-label',label);}
     options(dept,'Todos los departamentos',rows.map(s=>s.departamento));options(mun,'Todos los municipios',rows.map(s=>s.municipio));options(period,'Todas las temporalidades',rows.map(s=>s.temporalidad));
-    controls.append(search,dept,mun,period);content.append(controls);
+    const clear=el('button','Limpiar filtros','secondary');clear.onclick=()=>{search.value='';dept.value='';options(mun,'Todos los municipios',rows.map(s=>s.municipio));period.value='';page=0;render();};controls.append(search,dept,mun,period,clear);content.append(controls);
     const count=el('p',undefined,'muted'),list=el('div'),paging=el('div',undefined,'paging');content.append(count,list,paging);let page=0;
     const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     function render(){
       const q=normalize(search.value.trim());const filtered=rows.filter(s=>(!q||normalize(s.nombre+' '+s.id).includes(q))&&(!dept.value||s.departamento===dept.value)&&(!mun.value||s.municipio===mun.value)&&(!period.value||s.temporalidad===period.value)).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')||a.id.localeCompare(b.id));
       const pages=Math.max(1,Math.ceil(filtered.length/12));page=Math.min(page,pages-1);count.textContent=filtered.length+' de '+rows.length+' fichas';list.replaceChildren();paging.replaceChildren();
       for(const s of filtered.slice(page*12,page*12+12)){
-        const detail=el('details',undefined,'site'),summary=el('summary',s.nombre+' · '+(s.municipio||'Municipio pendiente')),body=el('div',undefined,'site-body');detail.append(summary,body);
+        const detail=el('details',undefined,'site'),summary=el('summary',s.nombre+' · '+(s.municipio||'Municipio pendiente')),body=el('div',undefined,'site-body');if(!s.municipio?.trim())summary.classList.add('municipio-pendiente');detail.append(summary,body);
         for(const [label,value] of [['Identificador',s.id],['Departamento',s.departamento],['Municipio',s.municipio],['Región',s.region],['Temporalidad',s.temporalidad],['Primer reporte',s.primer_reporte],['Hallazgos',s.hallazgos]]){const p=el('p');p.append(el('strong',label+': '),document.createTextNode(value||'Sin información incorporada'));body.append(p);}
         const sources=el('div');body.append(el('h3','Referencias documentales'),sources);let loaded=false,busy=false;
         detail.addEventListener('toggle',async()=>{if(!detail.open||loaded||busy)return;busy=true;sources.textContent='Consultando fuentes…';try{const {data,error}=await client.from('fuentes').select('referencia,pagina').eq('sitio_id',s.id).order('id');if(error)throw error;if(v!==version||!sources.isConnected)return;sources.replaceChildren();for(const f of data)sources.append(el('p',f.referencia+(f.pagina?' · Página '+f.pagina:'')));if(!data.length)sources.textContent='Sin referencias incorporadas.';loaded=true;}catch{sources.textContent='Error al consultar fuentes. Cierra y vuelve a abrir la ficha.';}finally{busy=false;}});
