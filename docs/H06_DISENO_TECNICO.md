@@ -9,3 +9,8 @@ Buckets propuestos: aportes-privados y archivo-documental privados; galeria-publ
 ## Hoja de ruta
 H05.7 seguridad multirrol; H05.8 refinamientos visuales; H06.1 aportes por ficha; H06.2 nuevos sitios; H06.3 historial propio; H06.4 carga; H06.5 autoría/licencias; H06.6 Storage; H07.1 bandeja; H07.2 decisión; H07.3 auditoría; H07.4 derechos; H08.1 exportación; H08.2 galería; H09 despliegue; H10 piloto; H11 recuperación; H12 segundo departamento. Recuperación y cambio de contraseña quedan pendientes como mejoras de autenticación.
 No se han creado buckets ni tablas nuevas. H06 es diseño, no implementación. Logo y nombre de perfil pendientes de insumos y migración.
+
+## Avance de implementación 2026-12-10
+H06.1A migración 002_aportes_validacion.sql publicada (bd6cab5); RPC crear_aporte valida perfil, campo, sitio, longitudes y valor distinto, conserva base y revoca inserción directa. H06.1B-D formulario e historial propio publicados (7469483), estilos (6eaabdf). Responsable confirma carga del formulario, sitios, campos, valor vigente, historial, mejora visual y registro SQL. Pendientes pruebas negativas, comprobación de ficha intacta, build, actualización de pruebas SQL/API tras migración. Historial limitado a 100 aportes recientes. No aprobar aporte ficticio PRUEBA-H06.1.
+## Apertura externa
+Decisión del responsable: mantener acceso exclusivamente interno hasta incorporar los 22 departamentos; antes de invitar colaboradores externos completar revisión documental, seguridad y derechos de publicación. No habilitar registro abierto. Los módulos de aportes, revisión y fotografías pueden desarrollarse en paralelo con cuentas internas.
