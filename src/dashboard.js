@@ -20,6 +20,7 @@ export function dashboard(root, client, session, role, logout) {
     const v=++version;
     for(const b of nav.children)b.setAttribute('aria-current',b.textContent===name?'page':'false');
     content.replaceChildren(el('h1',name));
+    if(name==='Mis aportes'){await contributions(v);return;}
     if(!['Inicio','Sitios arqueológicos','Departamentos'].includes(name)){content.append(el('p','Módulo previsto para un próximo hito.','muted'));return;}
     const loading=el('p','Consultando PostgreSQL…','muted');content.append(loading);
     try{
@@ -38,6 +39,37 @@ export function dashboard(root, client, session, role, logout) {
       if(!groups.size)block.append(el('p','No hay fichas disponibles.'));
       content.append(block);
     }catch{if(v===version&&content.isConnected){loading.textContent='No fue posible consultar los datos.';const retry=el('button','Reintentar','secondary');retry.onclick=()=>open(name);content.append(retry);}}
+  }
+  async function contributions(v){
+    const panel=el('article',undefined,'surface');content.append(panel);
+    panel.append(el('h2','Nuevo aporte'),el('p','La propuesta no modifica la ficha original.','muted'));
+    try{
+      const rows=await allSites();if(v!==version||!panel.isConnected)return;
+      const form=el('form'),site=el('select'),field=el('select'),value=el('textarea'),source=el('textarea'),page=el('input'),status=el('p'),base=el('p');
+      const fields={nombre:'Nombre',municipio:'Municipio',region:'Región',temporalidad:'Temporalidad',primer_reporte:'Primer reporte',hallazgos:'Hallazgos'};
+      function option(s,k,t){const o=el('option',t);o.value=k;s.append(o);}
+      option(site,'','Seleccionar sitio');for(const s of rows.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')))option(site,s.id,s.nombre+' · '+s.departamento+' · '+s.id);
+      for(const [k,t] of Object.entries(fields))option(field,k,t);
+      function label(t,n){const l=el('label',t);l.append(n);form.append(l);}
+      site.required=true;value.required=true;value.maxLength=10000;source.required=true;source.maxLength=2000;page.maxLength=100;value.rows=5;source.rows=3;
+      label('Sitio arqueológico',site);label('Campo',field);form.append(base);label('Información propuesta',value);label('Fuente documental',source);label('Página (opcional)',page);
+      const refreshBase=()=>{base.textContent='Valor vigente: '+(rows.find(s=>s.id===site.value)?.[field.value]||'Sin información');};site.onchange=field.onchange=refreshBase;refreshBase();
+      const submit=el('button','Enviar aporte para revisión');submit.type='submit';status.setAttribute('role','status');form.append(submit,status);panel.append(form);
+      const history=el('article',undefined,'surface');content.append(history);
+      async function loadHistory(){
+        history.replaceChildren(el('h2','Mis aportes'));
+        const {data,error}=await client.from('aportes').select('id,sitio_id,campo,valor,fuente,pagina,estado,creado_en').eq('autor',session.user.id).order('creado_en',{ascending:false}).limit(100);
+        if(v!==version||!history.isConnected)return;
+        if(error){history.append(el('p','No fue posible consultar los aportes.'));return;}
+        if(!data.length)history.append(el('p','Todavía no hay aportes.'));
+        for(const a of data){const d=el('details',undefined,'site');d.append(el('summary',(rows.find(s=>s.id===a.sitio_id)?.nombre||a.sitio_id||'Nuevo sitio')+' · '+(fields[a.campo]||a.campo)+' · '+a.estado),el('p',String(a.valor?.valor??'')),el('p',a.fuente),el('p',a.creado_en));history.append(d);}
+      }
+      form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;status.textContent='Enviando…';try{
+        const {error}=await client.rpc('crear_aporte',{p_sitio:site.value,p_campo:field.value,p_valor:value.value,p_fuente:source.value,p_pagina:page.value||null});
+        if(error)throw error;status.textContent='Aporte registrado como pendiente.';value.value=source.value=page.value='';await loadHistory();
+      }catch{status.textContent='No se pudo registrar el aporte. Verifica los datos y la migración del servidor.';}finally{submit.disabled=false;}};
+      await loadHistory();
+    }catch{panel.append(el('p','No fue posible cargar el formulario.'));}
   }
   function catalog(rows,v){
     const controls=el('div',undefined,'filters'),search=el('input'),dept=el('select'),mun=el('select'),period=el('select');
