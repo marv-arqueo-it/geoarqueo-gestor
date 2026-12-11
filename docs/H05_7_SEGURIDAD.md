@@ -1,5 +1,5 @@
 # H05.7 — Seguridad multirrol
-Estado: preparado, no ejecutado. Usar cuentas de prueba creadas por administrador en Auth; asignar perfiles por UUID mediante SQL Editor. No guardar contraseñas ni tokens en GitHub. Preferir entorno aislado para pruebas de escritura.
+Estado: H05.7A aceptado; H05.7B/C pendientes. Usar cuentas de prueba creadas por administrador en Auth; asignar perfiles por UUID mediante SQL Editor. No guardar contraseñas ni tokens en GitHub. Preferir entorno aislado para pruebas de escritura.
 ## Preparación
 Crear revisor, colaborador A, colaborador B y usuario sin perfil. Confirmar correo. Insertar perfiles solo para los tres primeros con sus UUID reales. No modificar perfil administrador.
 ## Pruebas de interfaz
@@ -10,4 +10,7 @@ Usar cliente Supabase con clave publicable y sesión real de cada cuenta, nunca 
 Registrar cuenta/rol (sin secretos), operación, resultado esperado, resultado real, fecha y evidencia sanitizada. No habilitar colaboradores externos hasta aprobar pruebas. H05.4–6: captura del responsable confirma menú y 110 fichas; restantes pruebas pendientes. H05.8: iconos, menú fijo, limpiar filtros y municipio pendiente publicados; verificar navegador y build. Logo y nombre pendientes.
 
 ## Evidencia 2026-12-10
-Responsable confirma 9/9 pruebas visuales y build: iconos, menú fijo, limpiar filtros, municipio pendiente, acceso administrador, menú revisor, restricciones colaborador, denegación sin perfil y compilación. Capturas SQL confirman seis tablas con RLS y siete políticas esperadas; condiciones parcialmente truncadas. Pruebas funcionales API pendientes. H05.8 refinamientos implementados aceptados; logo y nombre pendientes.
+Responsable confirma 9/9 pruebas visuales y build: iconos, menú fijo, limpiar filtros, municipio pendiente, acceso administrador, menú revisor, restricciones colaborador, denegación sin perfil y compilación. Capturas SQL confirman seis tablas con RLS y siete políticas esperadas; condiciones parcialmente truncadas. Pruebas funcionales de lectura aceptadas; escritura y aislamiento pendientes. H05.8 refinamientos implementados aceptados; logo y nombre pendientes.
+
+## H05.7A — aceptación 2026-12-10
+Responsable confirma 6/6: anónimo, administrador, revisor, colaborador A, colaborador B y sin perfil. Evidencia compartida: anónimo HTTP 401/42501 en sitios y fuentes; revisor y colaborador HTTP 206, 110 registros por tabla, una fila recuperada; sin perfil HTTP 200, cero filas y conteo cero. Administrador y segundo colaborador confirmados por responsable. No equivale a aceptación de escritura ni aislamiento.
