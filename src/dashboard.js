@@ -20,6 +20,7 @@ export function dashboard(root, client, session, role, logout) {
     const v=++version;
     for(const b of nav.children)b.setAttribute('aria-current',b.textContent===name?'page':'false');
     content.replaceChildren(el('h1',name));
+    if(name==='Revisión'&&role!=='colaborador'){await review(v);return;}
     if(name==='Mis aportes'){await contributions(v);return;}
     if(!['Inicio','Sitios arqueológicos','Departamentos'].includes(name)){content.append(el('p','Módulo previsto para un próximo hito.','muted'));return;}
     const loading=el('p','Consultando PostgreSQL…','muted');content.append(loading);
@@ -39,6 +40,30 @@ export function dashboard(root, client, session, role, logout) {
       if(!groups.size)block.append(el('p','No hay fichas disponibles.'));
       content.append(block);
     }catch{if(v===version&&content.isConnected){loading.textContent='No fue posible consultar los datos.';const retry=el('button','Reintentar','secondary');retry.onclick=()=>open(name);content.append(retry);}}
+  }
+  async function review(v){
+    const panel=el('article',undefined,'surface');content.append(panel);
+    panel.append(el('h2','Bandeja de revisión'),el('p','Decisión interna; no autoriza publicación.','muted'));
+    const status=el('p','Consultando…');status.setAttribute('role','status');panel.append(status);
+    try{
+      const {data,error}=await client.from('aportes').select('id,sitio_id,autor,campo,valor,fuente,pagina,estado,creado_en,observacion').order('creado_en',{ascending:false}).limit(100);
+      if(error)throw error;if(v!==version||!panel.isConnected)return;
+      const sites=await allSites();if(v!==version||!panel.isConnected)return;
+      status.textContent=data.length+' aportes recientes (máximo 100)';
+      for(const a of data){
+        const site=sites.find(s=>s.id===a.sitio_id),d=el('details',undefined,'site'),body=el('div',undefined,'site-body');
+        d.append(el('summary',(site?.nombre||a.sitio_id||'Nuevo sitio')+' · '+a.campo+' · '+a.estado),body);
+        for(const [k,val] of [['Autor',a.autor],['Fecha',a.creado_en],['Valor al proponer',a.valor?.base],['Valor vigente',site?.[a.campo]],['Propuesta',a.valor?.valor],['Fuente',a.fuente],['Página',a.pagina],['Observación',a.observacion]]){const p=el('p');p.append(el('strong',k+': '),document.createTextNode(val==null?'Sin información':String(val)));body.append(p);}
+        if(a.estado==='pendiente'&&a.autor!==session.user.id){
+          const form=el('form'),label=el('label','Justificación obligatoria'),note=el('textarea'),msg=el('p');note.required=true;note.maxLength=2000;label.append(note);form.append(label);
+          const reject=el('button','Rechazar aporte','secondary'),approve=el('button','Aprobar aporte','primary');reject.type=approve.type='button';msg.setAttribute('role','status');
+          const decide=async decision=>{if(!form.reportValidity()||!note.value.trim())return;if(!confirm('¿Confirmar decisión: '+decision+'?'))return;reject.disabled=approve.disabled=true;try{const {error}=await client.rpc('revisar_aporte',{p_id:a.id,p_decision:decision,p_observacion:note.value});if(error)throw error;if(v===version&&panel.isConnected)await open('Revisión');}catch(e){msg.textContent='No se pudo registrar la decisión: '+(e.message||'Error');reject.disabled=approve.disabled=false;}};
+          reject.onclick=()=>decide('rechazado');approve.onclick=()=>decide('aprobado');form.onsubmit=e=>e.preventDefault();form.append(reject,approve,msg);body.append(form);
+        }else if(a.estado==='pendiente')body.append(el('p','No puedes revisar tu propio aporte.','muted'));
+        panel.append(d);
+      }
+      if(!data.length)panel.append(el('p','No hay aportes.'));
+    }catch{status.textContent='No fue posible cargar la bandeja.';}
   }
   async function contributions(v){
     const panel=el('article',undefined,'surface');content.append(panel);
