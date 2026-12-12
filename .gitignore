@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Private publication review workspace
 /pruebas_publicacion/
+datos_locales/
+resultados/
+pruebas_publicacion/
