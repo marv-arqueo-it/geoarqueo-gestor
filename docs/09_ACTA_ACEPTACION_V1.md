@@ -1,25 +1,11 @@
-# Acta de aceptación funcional H09.3
+# Acta de aceptación funcional interna — GeoArqueo Gestor 1.0
 
-Fecha: 11 de diciembre de 2026 (Guatemala).
-Estado: aceptación funcional; liberación v1.0 pendiente. package.json conserva 0.1.0.
+Fecha: 12 de diciembre de 2026 (Guatemala).
 
-Evidencia de despliegue: https://github.com/marv-arqueo-it/geoarqueo-gestor/actions/runs/48920731072 (build y deploy exitosos).
+H09.3: 14/14 pruebas funcionales reportadas: inicio, acceso administrador, 110 fichas, catálogo territorial, filtros, fotografías privadas, aportes, revisión, publicaciones, persistencia F5, restricciones colaborador y sin perfil, cierre de sesión y móvil.
 
-## Pruebas reportadas por el responsable
+H10: documentación técnica inicial, respaldo PostgreSQL automatizado semanal con ejecución bajo demanda y LastTaskResult 0 reportados. Restauración aislada reportada, sin evidencia independiente detallada. H10.5: 14/14 controles de alcance definido reportados; SEG-09 revisión inicial, no exhaustiva. Limpieza de dos objetos y metadatos sintéticos y sitio temporal confirmada por responsable: 110 sitios, cero registros sintéticos.
 
-- Pantalla de inicio: superada.
-- Acceso administrador: superada.
-- 110 fichas: superada.
-- 22 departamentos en catálogo: superada.
-- Filtros y búsquedas: superada.
-- Fotografías privadas según perfil: superada.
-- Aportes: superada.
-- Revisión: superada.
-- Publicaciones: superada.
-- Persistencia F5: superada.
-- Restricción colaborador: superada.
-- Denegación sin perfil: superada.
-- Cierre de sesión: superada.
-- Interfaz móvil: superada.
+Despliegue previo exitoso: https://github.com/marv-arqueo-it/geoarqueo-gestor/actions/runs/48920731072
 
-14/14 pruebas reportadas; no constituyen auditoría independiente. Pendientes H07.2, auditoría de historial y dependencias, restauración aislada, documentación y aprobación final. No incorporar colaboradores externos hasta completar seguridad y carga de 22 departamentos.
+Aceptación interna completada según confirmaciones del responsable. Etiqueta y release formal sujetos a build final y publicación en GitHub. No es certificación independiente. No abrir colaboradores externos hasta completar 22 departamentos y revisar seguridad, derechos y respaldo de archivos. Siguiente etapa: GeoArqueo ETL local, reutilización de ProcesadorPDF.
