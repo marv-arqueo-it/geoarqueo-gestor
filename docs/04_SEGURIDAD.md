@@ -1,7 +1,7 @@
-# Seguridad — cierre H07.2 pendiente
+# Seguridad — cierre de alcance interno H10.5
 
-Controles implementados en migraciones: Auth, perfiles, RLS, RPC con validación, auditoría, bucket privado y exportación restringida. La interfaz no es frontera de seguridad. H09.3: 14 pruebas funcionales reportadas, no auditoría independiente.
+12 de diciembre de 2026. Resultados reportados por el responsable, no auditoría independiente.
 
-Pruebas pendientes con cuentas y objetos desechables: carga anónima, carpeta ajena, escritura directa de metadatos, eliminación de original registrado, autoaprobación, URL pública de original, exportación por colaborador y ausencia de publicación automática. Registrar controles positivos y negativos; errores de red no equivalen a denegación. Ejecutar scripts/probar_rls.mjs y scripts/probar_archivos.mjs según roles; estos no cubren todas las escrituras. No probar destrucción sobre originales reales.
+SEG-01 a SEG-14: superados en el alcance definido: carga anónima y ajena denegadas, metadatos y originales protegidos, aprobación independiente, privacidad antes y después de aprobación, exportación restringida, revisión inicial de secretos, exclusión de archivos privados, npm audit, carga y lectura propias y limpieza temporal. Scripts: probar_rls.mjs, probar_archivos.mjs, probar_storage_escritura.mjs y probar_archivos_registrados.mjs. Controles positivos y negativos reportados exitosos. Sitio TEST-H105-001 y dos imágenes sintéticas eliminados; 110 sitios y cero registros sintéticos reportados. Auditoría conservada según procedimiento.
 
-Auditar historial Git y npm audit; nunca publicar service_role, contraseñas, copias o datos privados. Revisar validación real de imágenes, EXIF, limpieza de huérfanos y derechos antes de publicar derivados. Ante exposición, restringir acceso, rotar secretos afectados y evaluar historial y copias. No incorporar externos hasta cierre.
+SEG-09 no equivale a escaneo exhaustivo del historial. Pendientes: validación real de imágenes, EXIF, derechos, limpieza de huérfanos, respaldo automatizado Storage y revisión integral de secretos. No incorporar externos hasta completar carga territorial y revisar estos riesgos. Nunca publicar credenciales privadas ni originales sensibles.
