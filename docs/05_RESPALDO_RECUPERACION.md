@@ -38,3 +38,7 @@ El responsable confirmó respaldo manual, inventario, SHA-256, protección y cop
 - El script usa rutas locales fijas y conserva archivos parciales ante fallos; revisar manualmente sin confundirlos con copias válidas. La contraseña existe temporalmente en el entorno del proceso; restringir acceso al equipo y a la cuenta.
 
 Aceptación operativa de automatización PostgreSQL: superada según reporte del responsable. Recuperación integral: evidencia documental pendiente.
+
+## ETL-09D — Ampliación del respaldo PostgreSQL
+
+El responsable confirmó la instalación de la migración 009 en Supabase, RLS en seis tablas, permisos restringidos e integridad operativa. El script de respaldo incluye ahora `--schema=public --schema=etl` en el mismo archivo custom. Se mantienen la conexión TLS, las credenciales DPAPI, el inventario, SHA-256 y la tarea semanal sin cambios. Antes de recibir datos ETL permanentes, ejecutar la tarea bajo demanda, comprobar su resultado, revisar el inventario de ambos esquemas y realizar una restauración aislada. Esta última prueba sigue pendiente; los respaldos de Auth y Storage permanecen separados.
