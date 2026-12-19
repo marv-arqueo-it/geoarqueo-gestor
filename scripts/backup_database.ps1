@@ -1,4 +1,4 @@
-# GeoArqueo Gestor - respaldo logico del esquema public
+# GeoArqueo Gestor - respaldo logico de los esquemas public y etl
 # Ejecutar con la misma cuenta Windows que creo la credencial.
 $ErrorActionPreference = 'Stop'
 $root = 'D:\Arqueolab\Respaldos'
@@ -26,7 +26,7 @@ try {
     $env:PGCLIENTENCODING = 'UTF8'
     if (!(Test-Path $env:PGSSLROOTCERT)) { throw 'Falta certificado CA de Supabase.' }
     $env:PGPASSWORD = $cred.GetNetworkCredential().Password
-    & (Join-Path $bin 'pg_dump.exe') --format=custom --schema=public --no-password --file="$file.partial" 2>> $log
+    & (Join-Path $bin 'pg_dump.exe') --format=custom --schema=public --schema=etl --no-password --file="$file.partial" 2>> $log
     if ($LASTEXITCODE -ne 0) { throw 'pg_dump fallo.' }
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     & (Join-Path $bin 'pg_restore.exe') --list "$file.partial" > "$file.inventario.txt.partial" 2>> $log
