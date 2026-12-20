@@ -10,6 +10,8 @@ DECLARE
     v_aporte_b uuid;
     v_manual uuid;
     v_nombre text;
+    v_ids uuid[];
+    v_conflicto text;
     v_autor constant uuid := '00000000-0000-4000-8000-000000000011';
     v_revisor constant uuid := '00000000-0000-4000-8000-000000000012';
 BEGIN
@@ -137,6 +139,91 @@ BEGIN
         IF SQLERRM NOT LIKE 'Posible duplicado:%' THEN RAISE; END IF;
     END;
     RAISE NOTICE 'PASS: duplicado ajeno al par autorizado bloqueado';
+
+    -- ETL-12: los 73 aportes restantes se prueban en una transaccion atomica.
+    r := public.listar_etl_revision(d,e,0);
+    IF r->'total' IS DISTINCT FROM '73'::jsonb
+       OR jsonb_array_length(r->'fichas')<>73
+       OR jsonb_array_length(r->'lotes')<>1 THEN
+        RAISE EXCEPTION 'Listado de lote incompatible';
+    END IF;
+    SELECT array_agg(a.id ORDER BY a.id) INTO v_ids
+    FROM public.aportes a JOIN etl.propuestas p ON p.aporte_id=a.id
+    WHERE a.estado='pendiente' AND (p.departamento,p.id_ejecucion)=(d,e);
+    IF cardinality(v_ids)<>73 THEN RAISE EXCEPTION 'Seleccion de ensayo incompatible'; END IF;
+
+    IF has_function_privilege('anon','public.listar_etl_revision(text,text,integer)','EXECUTE')
+       OR has_function_privilege('anon','public.revisar_lote_etl(text,text,uuid[],text,text)','EXECUTE')
+       OR NOT has_function_privilege('authenticated','public.listar_etl_revision(text,text,integer)','EXECUTE')
+       OR NOT has_function_privilege('authenticated','public.revisar_lote_etl(text,text,uuid[],text,text)','EXECUTE') THEN
+        RAISE EXCEPTION 'Permisos de las funciones de revision por lote incompatibles';
+    END IF;
+    PERFORM set_config('request.jwt.claim.sub','',true);
+    BEGIN
+        PERFORM public.listar_etl_revision(d,e,0);
+        RAISE EXCEPTION 'FAIL: listado anonimo admitido' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    PERFORM set_config('request.jwt.claim.sub',v_autor::text,true);
+    r := public.listar_etl_revision(d,e,0);
+    IF r->'total' IS DISTINCT FROM '0'::jsonb THEN
+        RAISE EXCEPTION 'Listado incluye aportes propios';
+    END IF;
+    BEGIN
+        PERFORM public.revisar_lote_etl(d,e,ARRAY[v_ids[1]],'aprobado','Ensayo de autoaprobacion en lote');
+        RAISE EXCEPTION 'FAIL: autoaprobacion por lote admitida' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    PERFORM set_config('request.jwt.claim.sub',v_revisor::text,true);
+    BEGIN
+        PERFORM public.revisar_lote_etl(d,e,ARRAY[v_ids[1],v_ids[1]],'aprobado','Ensayo de IDs repetidos');
+        RAISE EXCEPTION 'FAIL: repeticion admitida' USING ERRCODE='XX000';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Seleccion repetida:%' AND SQLERRM <> 'Seleccion repetida o nula' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM public.revisar_lote_etl(d,e,ARRAY[v_ids[1],v_aporte],'aprobado','Ensayo de seleccionado ya revisado');
+        RAISE EXCEPTION 'FAIL: seleccionado no pendiente admitido' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    IF (SELECT count(*) FROM public.aportes WHERE estado='pendiente')<>73 THEN
+        RAISE EXCEPTION 'Seleccion invalida produjo cambios';
+    END IF;
+    RAISE NOTICE 'PASS: listado minimo y controles de identidad y seleccion';
+
+    -- Forzar una colision real en la segunda ficha (orden UUID) para demostrar
+    -- que la primera aprobacion se revierte si falla la siguiente.
+    SELECT a.valor->>'nombre' INTO STRICT v_conflicto FROM public.aportes a WHERE a.id=v_ids[2];
+    INSERT INTO public.sitios(id,nombre,departamento)
+    VALUES ('LAB-ETL-COLISION',v_conflicto,d);
+    BEGIN
+        PERFORM public.revisar_lote_etl(d,e,ARRAY[v_ids[1],v_ids[2]],'aprobado','Ensayo de atomicidad');
+        RAISE EXCEPTION 'FAIL: colision admitida' USING ERRCODE='XX000';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Posible duplicado:%' THEN RAISE; END IF;
+    END;
+    IF (SELECT count(*) FROM public.aportes WHERE id IN (v_ids[1],v_ids[2]) AND estado='pendiente')<>2
+       OR (SELECT count(*) FROM public.auditoria)<>2
+       OR (SELECT count(*) FROM public.sitios)<>113
+       OR (SELECT count(*) FROM public.fuentes)<>112 THEN
+        RAISE EXCEPTION 'Rollback atomico de lote incompleto';
+    END IF;
+    DELETE FROM public.sitios WHERE id='LAB-ETL-COLISION';
+    RAISE NOTICE 'PASS: fallo de una ficha revierte la aprobacion previa del mismo lote';
+
+    r := public.revisar_lote_etl(d,e,v_ids,'aprobado','Ensayo de seleccion revisada por cuenta independiente');
+    IF r->'procesadas' IS DISTINCT FROM '73'::jsonb
+       OR r->'publicacion_autorizada' IS DISTINCT FROM 'false'::jsonb
+       OR (SELECT count(*) FROM public.sitios)<>185
+       OR (SELECT count(*) FROM public.fuentes)<>185
+       OR (SELECT count(*) FROM public.aportes WHERE estado='aprobado')<>75
+       OR (SELECT count(*) FROM public.auditoria WHERE actor=v_revisor AND accion='aprobado')<>75
+       OR (SELECT count(*) FROM etl.propuestas WHERE sitio_operativo IS NOT NULL)<>75
+       OR (SELECT count(*) FROM public.publicaciones_sitios)<>1 THEN
+        RAISE EXCEPTION 'Revision por lote incompatible';
+    END IF;
+    RAISE NOTICE 'PASS: 75 aprobaciones, 185 sitios operativos de ensayo y ninguna publicacion nueva';
+
 END;
 $pruebas$;
 -- El llamador conserva el ROLLBACK de la simulacion y comprueba los conteos finales.
