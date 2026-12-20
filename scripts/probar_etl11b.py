@@ -52,7 +52,7 @@ BEGIN
  END IF;
 END;
 $final$;
-SELECT 'PASS: ROLLBACK COMPLETO, ETL-11B, ETL-11C, ETL-12 Y ETL-13 SUPERADOS' AS estado;
+SELECT 'PASS: ROLLBACK COMPLETO, ETL-11B, ETL-11C, ETL-12, ETL-13 Y ETL-14 SUPERADOS' AS estado;
 """
 
 def main():
@@ -68,6 +68,7 @@ def main():
         raise ValueError("La simulacion no tiene su transaccion/ROLLBACK esperados")
     pruebas = (ROOT / "database/tests/006_etl11b_verificar_simulacion.sql").read_text(encoding="utf-8")
     pruebas += "\n" + (ROOT / "database/tests/007_etl13_verificar_territorio.sql").read_text(encoding="utf-8")
+    pruebas += "\n" + (ROOT / "database/tests/008_etl14_verificar_publicacion.sql").read_text(encoding="utf-8")
     # La simulacion original permanece intacta. Se inserta la prueba justo
     # antes de su ROLLBACK; si psql falla, al desconectarse revierte la transaccion.
     sql = GUARDA + contenido[:cierre.start()] + "\n" + pruebas + "\n" + contenido[cierre.start():] + "\n" + FINAL

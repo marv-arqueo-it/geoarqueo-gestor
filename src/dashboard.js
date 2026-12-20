@@ -1,4 +1,5 @@
 import { mountRevisionETL } from './revision-etl.js';
+import { mountPublicacionETL } from './publicacion-etl.js';
 
 export function dashboard(root, client, session, role, logout) {
   const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;if(cls)n.className=cls;return n;};
@@ -7,7 +8,7 @@ export function dashboard(root, client, session, role, logout) {
   root.querySelector('#account').textContent=session.user.email||'Cuenta autorizada';
   root.querySelector('#role').textContent=role;
   root.querySelector('#logout').onclick=()=>logout(root.querySelector('#logout'),root.querySelector('#logout-status'));
-  let version=0, revisionFeedback='';
+  let version=0, revisionFeedback='', publicacionFeedback='';
   const tabs=['Inicio','Sitios arqueológicos','Departamentos','Nuevo sitio','Documentación','Archivo fotográfico','Mis aportes',...(role!=='colaborador'?['Revisión']:[]),'Fuentes',...(role==='administrador'?['Publicaciones','Usuarios','Configuración']:[])];
   for(const name of tabs){const b=el('button',name);const icons={'Inicio':'⌂','Sitios arqueológicos':'▤','Departamentos':'◇','Archivo fotográfico':'▣','Documentación':'▧','Nuevo sitio':'⊕','Mis aportes':'+','Revisión':'✓','Fuentes':'▧','Publicaciones':'⇧','Usuarios':'♙','Configuración':'⚙'};b.dataset.icon=icons[name];b.onclick=()=>open(name);nav.append(b);}
   async function territory(){
@@ -60,11 +61,14 @@ export function dashboard(root, client, session, role, logout) {
     }catch{if(v===version&&content.isConnected){loading.textContent='No fue posible consultar los datos.';const retry=el('button','Reintentar','secondary');retry.onclick=()=>open(name);content.append(retry);}}
   }
   async function publications(v){
+    if(publicacionFeedback){const feedback=el('p',publicacionFeedback,'surface');feedback.setAttribute('role','status');content.append(feedback);publicacionFeedback='';}
+    const etl=el('article',undefined,'surface');content.append(etl);
+    mountPublicacionETL(etl,client,()=>v===version,async message=>{publicacionFeedback=message;await open('Publicaciones');});
     const panel=el('article',undefined,'surface');content.append(panel);panel.append(el('h2','Publicaciones autorizadas'),el('p','Revisar nombre y ubicación municipal antes de autorizar. No incluye imágenes ni coordenadas.','muted'));
     try{const [rows,t]=await Promise.all([allSites(),territory()]);if(v!==version||!panel.isConnected)return;
     const form=el('form'),site=el('select'),note=el('textarea'),preview=el('pre'),status=el('p');siteFilters(t,rows,site,form,()=>{preview.textContent='';});site.required=true;note.required=true;note.maxLength=2000;note.placeholder='Justificación de la decisión';const l=el('label','Sitio');l.append(site);form.append(l,preview,note);
-    site.onchange=()=>{const s=rows.find(x=>x.id===site.value);preview.textContent=s?JSON.stringify({id:s.id,nombre:s.nombre,departamento:s.departamento,municipio:s.municipio},null,2):'';};
-    const buttons=[];for(const [title,rpc] of [['Autorizar copia pública','autorizar_publicacion_sitio'],['Revocar autorización','revocar_publicacion_sitio']]){const b=el('button',title);b.type='button';buttons.push(b);b.onclick=async()=>{if(!form.reportValidity()||!confirm(title+' — '+site.options[site.selectedIndex].textContent))return;buttons.forEach(x=>x.disabled=true);try{const {error}=await client.rpc(rpc,{p_id:site.value,p_justificacion:note.value});if(error)throw error;status.textContent='Decisión registrada. La web pública no se modifica automáticamente.';await load();}catch(e){status.textContent=e.message;}finally{buttons.forEach(x=>x.disabled=false);}};form.append(b);}
+    site.onchange=()=>{const s=rows.find(x=>x.id===site.value);preview.textContent=s?JSON.stringify({id:s.id,nombre:s.nombre,departamento:s.departamento,municipio:s.municipio,precision_geografica:s.municipio?'municipal':'departamental',geometry:null},null,2):'';};
+    const buttons=[];for(const [title,rpc] of [['Autorizar copia pública','autorizar_publicacion_sitio'],['Revocar autorización','revocar_publicacion_sitio']]){const b=el('button',title);b.type='button';buttons.push(b);b.onclick=async()=>{if(!form.reportValidity()||!confirm(title+' — '+site.options[site.selectedIndex].textContent+(rpc==='autorizar_publicacion_sitio'&&!rows.find(x=>x.id===site.value)?.municipio?' (solo territorio departamental)':'')))return;buttons.forEach(x=>x.disabled=true);try{const {error}=await client.rpc(rpc,{p_id:site.value,p_justificacion:note.value});if(error)throw error;status.textContent='Decisión registrada. La web pública no se modifica automáticamente.';await load();}catch(e){status.textContent=e.message;}finally{buttons.forEach(x=>x.disabled=false);}};form.append(b);}
     form.append(status);panel.append(form);const list=el('div');panel.append(list);
     async function load(){const {data,error}=await client.from('publicaciones_sitios').select('sitio_id,contenido,autorizado_en').order('sitio_id').limit(100);if(v!==version)return;list.replaceChildren(el('h3','Autorizaciones recientes (máximo 100)'));if(error){list.append(el('p',error.message));return;}for(const a of data)list.append(el('p',a.contenido.nombre+' · '+a.contenido.departamento+' · '+a.autorizado_en));}
     const exportBtn=el('button','Descargar JSON autorizado');exportBtn.onclick=async()=>{exportBtn.disabled=true;try{const {data,error}=await client.rpc('exportar_sitios_autorizados');if(error)throw error;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='sitios-autorizados.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='Exportación generada. Revisar antes de publicar.';}catch(e){status.textContent=e.message;}finally{exportBtn.disabled=false;}};panel.append(exportBtn);await load();
