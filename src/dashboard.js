@@ -1,3 +1,5 @@
+import { mountRevisionETL } from './revision-etl.js';
+
 export function dashboard(root, client, session, role, logout) {
   const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;if(cls)n.className=cls;return n;};
   root.innerHTML='<div class="workspace"><aside class="sidebar"><h2>GeoArqueo</h2><p>Arqueología Guatemalteca</p><nav aria-label="Módulos"></nav><button id="logout" class="secondary">Cerrar sesión</button><p id="logout-status" role="status"></p></aside><main class="workbody"><header class="topbar"><span id="account"></span><strong id="role"></strong></header><section id="content"></section></main></div>';
@@ -5,7 +7,7 @@ export function dashboard(root, client, session, role, logout) {
   root.querySelector('#account').textContent=session.user.email||'Cuenta autorizada';
   root.querySelector('#role').textContent=role;
   root.querySelector('#logout').onclick=()=>logout(root.querySelector('#logout'),root.querySelector('#logout-status'));
-  let version=0;
+  let version=0, revisionFeedback='';
   const tabs=['Inicio','Sitios arqueológicos','Departamentos','Nuevo sitio','Documentación','Archivo fotográfico','Mis aportes',...(role!=='colaborador'?['Revisión']:[]),'Fuentes',...(role==='administrador'?['Publicaciones','Usuarios','Configuración']:[])];
   for(const name of tabs){const b=el('button',name);const icons={'Inicio':'⌂','Sitios arqueológicos':'▤','Departamentos':'◇','Archivo fotográfico':'▣','Documentación':'▧','Nuevo sitio':'⊕','Mis aportes':'+','Revisión':'✓','Fuentes':'▧','Publicaciones':'⇧','Usuarios':'♙','Configuración':'⚙'};b.dataset.icon=icons[name];b.onclick=()=>open(name);nav.append(b);}
   async function territory(){
@@ -124,6 +126,9 @@ export function dashboard(root, client, session, role, logout) {
     form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;status.textContent='Enviando…';try{const {error}=await client.rpc('proponer_sitio',{p_nombre:name.value,p_departamento:dept.value,p_municipio:mun.value||null,p_fuente:source.value,p_pagina:page.value||null});if(error)throw error;if(v===version&&panel.isConnected){form.reset();refreshMunicipios();status.textContent='Propuesta pendiente registrada. Consulta Mis aportes.';}}catch(e){status.textContent='No se pudo registrar: '+(e.message||'Error');}finally{submit.disabled=false;}};
   }
   async function review(v){
+    if(revisionFeedback){const feedback=el('p',revisionFeedback,'surface');feedback.setAttribute('role','status');content.append(feedback);revisionFeedback='';}
+    const etlPanel=el('article',undefined,'surface');content.append(etlPanel);
+    mountRevisionETL(etlPanel,client,()=>v===version,async message=>{revisionFeedback=message;await open('Revisión');});
     const panel=el('article',undefined,'surface');content.append(panel);
     panel.append(el('h2','Bandeja de revisión'),el('p','Decisión interna; no autoriza publicación.','muted'));
     const status=el('p','Consultando…');status.setAttribute('role','status');panel.append(status);
