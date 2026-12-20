@@ -1,5 +1,7 @@
 # ETL-11B — Puente de recepción a revisión
 
+**Actualización ETL-11C:** para el lote de Sacatepéquez se detectó un par homónimo real. Instalar también la migración 011 y seguir [ETL_11C_HOMONIMOS.md](ETL_11C_HOMONIMOS.md). Los controles iniciales de 010 deben bloquear dicho par hasta registrar su decisión. Las pruebas automatizadas vigentes ya incluyen esta comprobación.
+
 Requiere las migraciones 001–009 y una recepción privada verificada. Instalar 010 primero en laboratorio. La migración agrega `etl.propuestas` y `etl.preparar_propuestas`; no cambia funciones, políticas ni restricciones operativas existentes. La función es SECURITY INVOKER, sin permisos a los roles de API, y no se debe exponer el esquema etl.
 
 ## Alcance
