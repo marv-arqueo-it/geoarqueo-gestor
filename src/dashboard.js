@@ -129,6 +129,12 @@ export function dashboard(root, client, session, role, logout) {
     if(revisionFeedback){const feedback=el('p',revisionFeedback,'surface');feedback.setAttribute('role','status');content.append(feedback);revisionFeedback='';}
     const etlPanel=el('article',undefined,'surface');content.append(etlPanel);
     mountRevisionETL(etlPanel,client,()=>v===version,async message=>{revisionFeedback=message;await open('Revisión');});
+    if(role==='administrador'){
+      const prepare=el('article',undefined,'surface');content.append(prepare);
+      mountRevisionETL(prepare,client,()=>v===version,async message=>{revisionFeedback=message;await open('Revisión');},'proponer');
+    }
+    const territorial=el('article',undefined,'surface');content.append(territorial);
+    mountRevisionETL(territorial,client,()=>v===version,async message=>{revisionFeedback=message;await open('Revisión');},'revisar');
     const panel=el('article',undefined,'surface');content.append(panel);
     panel.append(el('h2','Bandeja de revisión'),el('p','Decisión interna; no autoriza publicación.','muted'));
     const status=el('p','Consultando…');status.setAttribute('role','status');panel.append(status);

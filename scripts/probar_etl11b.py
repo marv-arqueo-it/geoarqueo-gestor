@@ -24,7 +24,8 @@ BEGIN
     OR (SELECT count(*) FROM public.aportes) <> 0
     OR (SELECT count(*) FROM etl.ejecuciones) <> 0
     OR (SELECT count(*) FROM etl.propuestas) <> 0
-    OR (SELECT count(*) FROM etl.homonimos_confirmados) <> 0 THEN
+    OR (SELECT count(*) FROM etl.homonimos_confirmados) <> 0
+    OR (SELECT count(*) FROM etl.propuestas_territoriales) <> 0 THEN
     RAISE EXCEPTION 'El laboratorio no esta en su estado inicial';
  END IF;
 END;
@@ -45,12 +46,13 @@ BEGIN
     OR (SELECT count(*) FROM etl.hallazgos) <> 0
     OR (SELECT count(*) FROM etl.conciliaciones) <> 0
     OR (SELECT count(*) FROM etl.propuestas) <> 0
-    OR (SELECT count(*) FROM etl.homonimos_confirmados) <> 0 THEN
+    OR (SELECT count(*) FROM etl.homonimos_confirmados) <> 0
+    OR (SELECT count(*) FROM etl.propuestas_territoriales) <> 0 THEN
     RAISE EXCEPTION 'Rollback incompleto';
  END IF;
 END;
 $final$;
-SELECT 'PASS: ROLLBACK COMPLETO, ETL-11B, ETL-11C Y ETL-12 SUPERADOS' AS estado;
+SELECT 'PASS: ROLLBACK COMPLETO, ETL-11B, ETL-11C, ETL-12 Y ETL-13 SUPERADOS' AS estado;
 """
 
 def main():
@@ -65,6 +67,7 @@ def main():
     if not cierre or not re.search(r"(?m)^BEGIN;[ \t]*$", contenido):
         raise ValueError("La simulacion no tiene su transaccion/ROLLBACK esperados")
     pruebas = (ROOT / "database/tests/006_etl11b_verificar_simulacion.sql").read_text(encoding="utf-8")
+    pruebas += "\n" + (ROOT / "database/tests/007_etl13_verificar_territorio.sql").read_text(encoding="utf-8")
     # La simulacion original permanece intacta. Se inserta la prueba justo
     # antes de su ROLLBACK; si psql falla, al desconectarse revierte la transaccion.
     sql = GUARDA + contenido[:cierre.start()] + "\n" + pruebas + "\n" + contenido[cierre.start():] + "\n" + FINAL

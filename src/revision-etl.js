@@ -1,5 +1,8 @@
 // Revision explicita de aportes ETL. La autorizacion real se verifica en PostgreSQL.
-export function mountRevisionETL(panel, client, active, onComplete) {
+export function mountRevisionETL(panel, client, active, onComplete, mode = 'sitios') {
+  const territorial = mode !== 'sitios';
+  const proposing = mode === 'proponer';
+  const rowKey = row => proposing ? row.id_ficha : row.aporte_id;
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -12,8 +15,8 @@ export function mountRevisionETL(panel, client, active, onComplete) {
     return node;
   };
   panel.classList.add('etl-review');
-  panel.append(el('h2', 'Revisión por lotes ETL'),
-    el('p', 'Contrasta cada ficha con el documento y selecciona las que hayas revisado. No se autoriza publicación.', 'muted'));
+  panel.append(el('h2', proposing ? 'Preparar propuestas territoriales ETL' : territorial ? 'Revisión territorial por lotes ETL' : 'Revisión por lotes ETL'),
+    el('p', proposing ? 'Selecciona las concordancias documentales que deseas enviar a revisión. No se asignan municipios aún.' : territorial ? 'Contrasta el municipio propuesto con la ficha y el índice. Solo aprueba las coincidencias que hayas comprobado. No se publica.' : 'Contrasta cada ficha con el documento y selecciona las que hayas revisado. No se autoriza publicación.', 'muted'));
   const lotLabel = el('label', 'Lote departamental');
   const lots = el('select');
   lotLabel.append(lots);
@@ -39,11 +42,14 @@ export function mountRevisionETL(panel, client, active, onComplete) {
   const confirmationLabel = el('label', undefined, 'etl-check');
   const confirmation = el('input');
   confirmation.type = 'checkbox';
-  confirmationLabel.append(confirmation, el('span', 'Confirmo que he revisado las fichas seleccionadas y su fuente documental.'));
+  confirmationLabel.append(confirmation, el('span', proposing ? 'Confirmo que deseo enviar las coincidencias seleccionadas a revisión independiente.' : 'Confirmo que he revisado las fichas seleccionadas y su fuente documental.'));
   const actions = el('div', undefined, 'etl-actions');
-  const approve = button('Aprobar selección', 'primary'), reject = button('Rechazar selección');
-  actions.append(approve, reject);
-  controls.append(pageBar, selectionBar, list, noteLabel, confirmationLabel, actions);
+  const approve = button(proposing ? 'Enviar propuestas' : 'Aprobar selección', 'primary'), reject = button('Rechazar selección');
+  actions.append(approve);
+  if (!proposing) actions.append(reject);
+  controls.append(pageBar, selectionBar, list);
+  if (!proposing) controls.append(noteLabel);
+  controls.append(confirmationLabel, actions);
   panel.append(lotLabel, status, controls);
 
   let current = null, rows = [], offset = 0, total = 0, busy = false, request = 0;
@@ -57,7 +63,7 @@ export function mountRevisionETL(panel, client, active, onComplete) {
   }
   function sync() {
     selectedCount.textContent = selected.size + ' seleccionadas';
-    const allowed = !busy && selected.size > 0 && confirmation.checked && !!note.value.trim();
+    const allowed = !busy && selected.size > 0 && confirmation.checked && (proposing || !!note.value.trim());
     approve.disabled = reject.disabled = !allowed;
     lots.disabled = busy;
     note.disabled = confirmation.disabled = busy;
@@ -79,13 +85,15 @@ export function mountRevisionETL(panel, client, active, onComplete) {
       check.type = 'checkbox';
       const body = el('span', undefined, 'etl-row-body');
       body.append(el('strong', row.nombre + ' · ' + row.departamento),
-        el('span', row.id_ficha + ' · ' + (row.municipio || 'Municipio pendiente')),
+        el('span', row.id_ficha + ' · ' + (territorial ? 'Municipio candidato: ' : '') + (row.municipio || 'Municipio pendiente')),
         el('span', row.fuente + ' · ' + (row.pagina || 'Página pendiente')));
+      if (territorial) body.append(el('span', 'Vigente: ' + (row.municipio_actual || 'Pendiente')),
+        el('span', 'Ficha: ' + row.desde_ficha), el('span', 'Índice: ' + row.desde_indice));
       if (row.homonimo_confirmado) body.append(el('span', 'Homónimo documentado', 'etl-homonym'));
       label.append(check, body);
-      checks.set(row.aporte_id, check);
+      checks.set(rowKey(row), check);
       check.onchange = () => {
-        if (check.checked) selected.add(row.aporte_id); else selected.delete(row.aporte_id);
+        if (check.checked) selected.add(rowKey(row)); else selected.delete(rowKey(row));
         confirmation.checked = false;
         sync();
       };
@@ -102,7 +110,7 @@ export function mountRevisionETL(panel, client, active, onComplete) {
     lots.append(placeholder);
     for (const lot of data.lotes || []) {
       const value = JSON.stringify([lot.departamento, lot.id_ejecucion]);
-      const option = el('option', lot.departamento + ' · ' + lot.id_ejecucion + ' · ' + lot.pendientes + ' pendientes');
+      const option = el('option', lot.departamento + ' · ' + lot.id_ejecucion + ' · ' + lot.pendientes + (proposing ? ' candidatas' : ' pendientes'));
       option.value = value;
       lots.append(option);
     }
@@ -118,7 +126,8 @@ export function mountRevisionETL(panel, client, active, onComplete) {
     status.textContent = 'Consultando propuestas revisables…';
     try {
       const pair = key ? JSON.parse(key) : [null, null];
-      const { data, error } = await client.rpc('listar_etl_revision', {
+      const { data, error } = await client.rpc(territorial ? 'listar_etl_territorio' : 'listar_etl_revision', {
+        ...(territorial ? {p_modo: mode} : {}),
         p_departamento: pair[0], p_ejecucion: pair[1], p_desplazamiento: start
       });
       if (error) throw error;
@@ -132,8 +141,8 @@ export function mountRevisionETL(panel, client, active, onComplete) {
         return load(key, Math.floor((total - 1) / 100) * 100);
       }
       controls.hidden = !current;
-      status.textContent = current ? total + ' propuestas revisables en el lote.'
-        : ((data.lotes || []).length ? 'Selecciona un lote para revisar.' : 'No hay lotes ETL pendientes que puedas revisar.');
+      status.textContent = current ? total + (proposing ? ' coincidencias elegibles en el lote.' : ' propuestas revisables en el lote.')
+        : ((data.lotes || []).length ? 'Selecciona un lote para revisar.' : (proposing ? 'No hay concordancias nuevas para proponer.' : 'No hay lotes ETL pendientes que puedas revisar.'));
       renderRows();
     } catch (error) {
       if (isActive() && seq === request) {
@@ -146,20 +155,21 @@ export function mountRevisionETL(panel, client, active, onComplete) {
     }
   }
   async function decide(decision) {
-    if (busy || !current || !selected.size || !confirmation.checked || !note.value.trim()) return;
-    const ids = rows.filter(row => selected.has(row.aporte_id)).map(row => row.aporte_id);
+    if (busy || !current || !selected.size || !confirmation.checked || (!proposing && !note.value.trim())) return;
+    const ids = rows.filter(row => selected.has(rowKey(row))).map(rowKey);
     if (!ids.length || ids.length !== selected.size) return;
-    if (!window.confirm('¿Confirmar ' + (decision === 'aprobado' ? 'la aprobación' : 'el rechazo') + ' de ' + ids.length + ' propuestas revisadas? No se publicarán.')) return;
+    if (!window.confirm(proposing ? '¿Enviar ' + ids.length + ' propuestas a revisión independiente? No se asignarán municipios ni se publicarán.' : '¿Confirmar ' + (decision === 'aprobado' ? 'la aprobación' : 'el rechazo') + ' de ' + ids.length + ' propuestas revisadas? No se publicarán.')) return;
     busy = true;
     sync();
     status.textContent = 'Registrando la decisión…';
     try {
-      const { data, error } = await client.rpc('revisar_lote_etl', {
-        p_departamento: current[0], p_ejecucion: current[1],
-        p_ids: ids, p_decision: decision, p_observacion: note.value.trim()
+      const rpc = proposing ? 'proponer_lote_territorial' : territorial ? 'revisar_lote_territorial' : 'revisar_lote_etl';
+      const { data, error } = await client.rpc(rpc, {
+        p_departamento: current[0], p_ejecucion: current[1], p_ids: ids,
+        ...(proposing ? {} : {p_decision: decision, p_observacion: note.value.trim()})
       });
       if (error) throw error;
-      if (isActive()) await onComplete(data.procesadas + ' propuestas ' + (decision === 'aprobado' ? 'aprobadas' : 'rechazadas') + '. Ninguna publicación automática.');
+      if (isActive()) await onComplete(data.procesadas + ' propuestas ' + (proposing ? 'enviadas (pendientes de revisión)' : decision === 'aprobado' ? 'aprobadas' : 'rechazadas') + '. Ninguna publicación automática.');
     } catch (error) {
       if (isActive()) {
         status.textContent = 'No se pudo confirmar la operación. Recarga la bandeja antes de reintentar: ' + (error.message || 'Error');
@@ -175,7 +185,7 @@ export function mountRevisionETL(panel, client, active, onComplete) {
   previous.onclick = () => load(lots.value, Math.max(0, offset - 100));
   next.onclick = () => load(lots.value, offset + 100);
   selectVisible.onclick = () => {
-    selected = new Set(rows.map(row => row.aporte_id));
+    selected = new Set(rows.map(rowKey));
     confirmation.checked = false;
     sync();
   };

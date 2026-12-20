@@ -46,6 +46,7 @@ COMMIT;
 \ir ../migrations/010_etl_propuestas.sql
 \ir ../migrations/011_etl_homonimos.sql
 \ir ../migrations/012_etl_revision_lotes.sql
+\ir ../migrations/013_etl_territorio.sql
 
 BEGIN;
 INSERT INTO public.perfiles (id,rol) VALUES
