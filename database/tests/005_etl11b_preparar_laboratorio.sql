@@ -44,6 +44,7 @@ COMMIT;
 \ir ../migrations/008_publicacion.sql
 \ir ../migrations/009_etl.sql
 \ir ../migrations/010_etl_propuestas.sql
+\ir ../migrations/011_etl_homonimos.sql
 
 BEGIN;
 INSERT INTO public.perfiles (id,rol) VALUES
