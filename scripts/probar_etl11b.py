@@ -23,7 +23,8 @@ BEGIN
     OR (SELECT count(*) FROM public.publicaciones_sitios) <> 1
     OR (SELECT count(*) FROM public.aportes) <> 0
     OR (SELECT count(*) FROM etl.ejecuciones) <> 0
-    OR (SELECT count(*) FROM etl.propuestas) <> 0 THEN
+    OR (SELECT count(*) FROM etl.propuestas) <> 0
+    OR (SELECT count(*) FROM etl.homonimos_confirmados) <> 0 THEN
     RAISE EXCEPTION 'El laboratorio no esta en su estado inicial';
  END IF;
 END;
@@ -43,12 +44,13 @@ BEGIN
     OR (SELECT count(*) FROM etl.imagenes) <> 0
     OR (SELECT count(*) FROM etl.hallazgos) <> 0
     OR (SELECT count(*) FROM etl.conciliaciones) <> 0
-    OR (SELECT count(*) FROM etl.propuestas) <> 0 THEN
+    OR (SELECT count(*) FROM etl.propuestas) <> 0
+    OR (SELECT count(*) FROM etl.homonimos_confirmados) <> 0 THEN
     RAISE EXCEPTION 'Rollback incompleto';
  END IF;
 END;
 $final$;
-SELECT 'PASS: ROLLBACK COMPLETO, ETL-11B SUPERADO' AS estado;
+SELECT 'PASS: ROLLBACK COMPLETO, ETL-11B Y ETL-11C SUPERADOS' AS estado;
 """
 
 def main():
