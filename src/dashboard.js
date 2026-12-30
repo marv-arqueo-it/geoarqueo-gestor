@@ -139,6 +139,12 @@ export function dashboard(root, client, session, role, logout) {
     }
     const territorial=el('article',undefined,'surface');content.append(territorial);
     mountRevisionETL(territorial,client,()=>v===version,async message=>{revisionFeedback=message;await open('Revisión');},'revisar');
+    if(role==='administrador'){
+      const documentalPrep=el('article',undefined,'surface');content.append(documentalPrep);
+      mountRevisionETL(documentalPrep,client,()=>v===version,async message=>{revisionFeedback=message;await open('Revisión');},'documental-proponer');
+    }
+    const documentalRev=el('article',undefined,'surface');content.append(documentalRev);
+    mountRevisionETL(documentalRev,client,()=>v===version,async message=>{revisionFeedback=message;await open('Revisión');},'documental-revisar');
     const panel=el('article',undefined,'surface');content.append(panel);
     panel.append(el('h2','Bandeja de revisión'),el('p','Decisión interna; no autoriza publicación.','muted'));
     const status=el('p','Consultando…');status.setAttribute('role','status');panel.append(status);
@@ -207,8 +213,34 @@ export function dashboard(root, client, session, role, logout) {
       for(const s of filtered.slice(page*12,page*12+12)){
         const detail=el('details',undefined,'site'),summary=el('summary',s.nombre+' · '+(s.municipio||'Municipio pendiente')),body=el('div',undefined,'site-body');if(!s.municipio?.trim())summary.classList.add('municipio-pendiente');detail.append(summary,body);
         for(const [label,value] of [['Identificador',s.id],['Departamento',s.departamento],['Municipio',s.municipio],['Región',s.region],['Temporalidad',s.temporalidad],['Primer reporte',s.primer_reporte],['Hallazgos',s.hallazgos]]){const p=el('p');p.append(el('strong',label+': '),document.createTextNode(value||'Sin información incorporada'));body.append(p);}
-        const sources=el('div');body.append(el('h3','Referencias documentales'),sources);let loaded=false,busy=false;
-        detail.addEventListener('toggle',async()=>{if(!detail.open||loaded||busy)return;busy=true;sources.textContent='Consultando fuentes…';try{const {data,error}=await client.from('fuentes').select('referencia,pagina').eq('sitio_id',s.id).order('id');if(error)throw error;if(v!==version||!sources.isConnected)return;sources.replaceChildren();for(const f of data)sources.append(el('p',f.referencia+(f.pagina?' · Página '+f.pagina:'')));if(!data.length)sources.textContent='Sin referencias incorporadas.';loaded=true;}catch{sources.textContent='Error al consultar fuentes. Cierra y vuelve a abrir la ficha.';}finally{busy=false;}});
+        const docs=el('div'),chars=el('div'),sources=el('div');
+        body.append(el('h3','Contenido documental revisado'),docs,el('h3','Características arqueológicas revisadas'),chars,el('h3','Referencias documentales'),sources);
+        let loaded=false,busy=false;
+        detail.addEventListener('toggle',async()=>{
+          if(!detail.open||loaded||busy)return;busy=true;
+          for(const e of [docs,chars,sources])e.textContent='Consultando…';
+          try{
+            const [a,b,c]=await Promise.all([
+              client.from('sitios').select('antecedentes,historia,arquitectura,distribucion_espacial,bibliografia').eq('id',s.id).single(),
+              client.from('sitios_caracteristicas').select('tipo,estado,evidencia').eq('sitio_id',s.id).order('tipo'),
+              client.from('fuentes').select('referencia,pagina').eq('sitio_id',s.id).order('id')
+            ]);
+            if(v!==version||!sources.isConnected)return;
+            docs.replaceChildren();chars.replaceChildren();sources.replaceChildren();
+            if(a.error)docs.textContent='No se pudo consultar el contenido documental.';
+            else for(const [label,k] of [['Antecedentes','antecedentes'],['Historia','historia'],['Arquitectura','arquitectura'],['Distribución espacial','distribucion_espacial'],['Bibliografía','bibliografia']]){
+              const p=el('p');p.append(el('strong',label+': '),document.createTextNode(a.data[k]||'Sin información incorporada'));p.style.whiteSpace='pre-wrap';p.style.overflowWrap='anywhere';docs.append(p);
+            }
+            if(b.error)chars.textContent='No se pudieron consultar características.';
+            else if(!b.data.length)chars.textContent='Sin características incorporadas.';
+            else for(const c of b.data){const p=el('p');p.append(el('strong',c.tipo+' · '+c.estado+': '),document.createTextNode(c.evidencia||'Sin evidencia'));chars.append(p);}
+            if(c.error)sources.textContent='No se pudieron consultar fuentes.';
+            else if(!c.data.length)sources.textContent='Sin referencias incorporadas.';
+            else for(const f of c.data)sources.append(el('p',f.referencia+(f.pagina?' · Página '+f.pagina:'')));
+            loaded=!a.error&&!b.error&&!c.error;
+          }catch{for(const e of [docs,chars,sources])e.textContent='Error al consultar. Cierra y vuelve a abrir la ficha.';}
+          finally{busy=false;}
+        });
         list.append(detail);
       }
       if(!filtered.length)list.append(el('p','No se encontraron fichas.'));

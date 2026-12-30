@@ -60,7 +60,10 @@ def main():
     parser.add_argument("--simulacion", type=Path, required=True)
     parser.add_argument("--enriquecimiento", action="store_true",
                         help="Simula ETL-15B sin instalar la migracion 015")
+    parser.add_argument("--revision-documental", action="store_true",
+                        help="Simula ETL-15C incluyendo 015 y 016 dentro del rollback")
     args = parser.parse_args()
+    args.enriquecimiento = args.enriquecimiento or args.revision_documental
     origen = args.simulacion.resolve(strict=True)
     if origen.name != "simulacion_etl.sql":
         raise ValueError("Seleccione el archivo original simulacion_etl.sql")
@@ -104,6 +107,30 @@ BEGIN
 END;
 $final15b$;
 SELECT 'PASS: ETL-15B, CANDIDATOS PRIVADOS Y ROLLBACK COMPLETO' AS estado;
+"""
+    if args.revision_documental:
+        migracion = (ROOT / "database/migrations/016_etl_revision_documental.sql").read_text(encoding="utf-8")
+        bloques = re.sub(r"(?m)^--[^\n]*\n", "", migracion).strip()
+        if not bloques.startswith("BEGIN;") or not bloques.endswith("COMMIT;"):
+            raise ValueError("Migracion 016 sin limites de transaccion esperados")
+        cuerpo = bloques[len("BEGIN;"):-len("COMMIT;")]
+        if re.search(r"(?mi)^\s*(?:BEGIN|COMMIT|ROLLBACK)\s*;", cuerpo):
+            raise ValueError("Transaccion inesperada en migracion 016")
+        pruebas += "\n" + cuerpo + "\n" + (
+            ROOT / "database/tests/010_etl15c_verificar_revision.sql"
+        ).read_text(encoding="utf-8")
+        final += """
+DO $final15c$
+BEGIN
+ IF to_regclass('etl.propuestas_documentales') IS NOT NULL
+    OR to_regclass('etl.enriquecimiento_revisable') IS NOT NULL
+    OR EXISTS (SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='sitios' AND column_name='antecedentes') THEN
+    RAISE EXCEPTION 'Rollback documental incompleto';
+ END IF;
+END;
+$final15c$;
+SELECT 'PASS: ETL-15C, REVISION DOCUMENTAL Y ROLLBACK COMPLETO' AS estado;
 """
     # La simulacion original permanece intacta. Se inserta la prueba justo
     # antes de su ROLLBACK; si psql falla, al desconectarse revierte la transaccion.
