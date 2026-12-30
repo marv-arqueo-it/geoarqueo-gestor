@@ -58,6 +58,8 @@ SELECT 'PASS: ROLLBACK COMPLETO, ETL-11B, ETL-11C, ETL-12, ETL-13 Y ETL-14 SUPER
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--simulacion", type=Path, required=True)
+    parser.add_argument("--enriquecimiento", action="store_true",
+                        help="Simula ETL-15B sin instalar la migracion 015")
     args = parser.parse_args()
     origen = args.simulacion.resolve(strict=True)
     if origen.name != "simulacion_etl.sql":
@@ -69,9 +71,43 @@ def main():
     pruebas = (ROOT / "database/tests/006_etl11b_verificar_simulacion.sql").read_text(encoding="utf-8")
     pruebas += "\n" + (ROOT / "database/tests/007_etl13_verificar_territorio.sql").read_text(encoding="utf-8")
     pruebas += "\n" + (ROOT / "database/tests/008_etl14_verificar_publicacion.sql").read_text(encoding="utf-8")
+    guarda, final = GUARDA, FINAL
+    if args.enriquecimiento:
+        migracion = (ROOT / "database/migrations/015_etl_candidatos_documentales.sql").read_text(encoding="utf-8")
+        # El DDL se ensaya dentro de la transaccion original, nunca con COMMIT.
+        bloques = re.sub(r"(?m)^--[^\n]*\n", "", migracion).strip()
+        if not bloques.startswith("BEGIN;") or not bloques.endswith("COMMIT;"):
+            raise ValueError("Migracion 015 sin limites de transaccion esperados")
+        cuerpo = bloques[len("BEGIN;"):-len("COMMIT;")]
+        if re.search(r"(?mi)^\s*(?:BEGIN|COMMIT|ROLLBACK)\s*;", cuerpo):
+            raise ValueError("Transaccion inesperada en migracion 015")
+        pruebas += "\n" + cuerpo + "\n" + (
+            ROOT / "database/tests/009_etl15b_verificar_documentacion.sql"
+        ).read_text(encoding="utf-8")
+        guarda += """
+DO $previo15b$
+BEGIN
+ IF to_regclass('etl.candidatos_documentales') IS NOT NULL
+    OR to_regclass('etl.candidatos_caracteristicas_documentales') IS NOT NULL THEN
+    RAISE EXCEPTION 'La prueba espera que 015 no este instalada';
+ END IF;
+END;
+$previo15b$;
+"""
+        final += """
+DO $final15b$
+BEGIN
+ IF to_regclass('etl.candidatos_documentales') IS NOT NULL
+    OR to_regclass('etl.candidatos_caracteristicas_documentales') IS NOT NULL THEN
+    RAISE EXCEPTION 'Rollback DDL incompleto';
+ END IF;
+END;
+$final15b$;
+SELECT 'PASS: ETL-15B, CANDIDATOS PRIVADOS Y ROLLBACK COMPLETO' AS estado;
+"""
     # La simulacion original permanece intacta. Se inserta la prueba justo
     # antes de su ROLLBACK; si psql falla, al desconectarse revierte la transaccion.
-    sql = GUARDA + contenido[:cierre.start()] + "\n" + pruebas + "\n" + contenido[cierre.start():] + "\n" + FINAL
+    sql = guarda + contenido[:cierre.start()] + "\n" + pruebas + "\n" + contenido[cierre.start():] + "\n" + final
     psql = shutil.which("psql")
     if psql is None:
         raise FileNotFoundError("psql no localizado en PATH")
