@@ -62,7 +62,10 @@ def main():
                         help="Simula ETL-15B sin instalar la migracion 015")
     parser.add_argument("--revision-documental", action="store_true",
                         help="Simula ETL-15C incluyendo 015 y 016 dentro del rollback")
+    parser.add_argument("--revision-por-ficha", action="store_true",
+                        help="Simula ETL-15D, agrupacion por ficha y decisiones parciales")
     args = parser.parse_args()
+    args.revision_documental = args.revision_documental or args.revision_por_ficha
     args.enriquecimiento = args.enriquecimiento or args.revision_documental
     origen = args.simulacion.resolve(strict=True)
     if origen.name != "simulacion_etl.sql":
@@ -131,6 +134,27 @@ BEGIN
 END;
 $final15c$;
 SELECT 'PASS: ETL-15C, REVISION DOCUMENTAL Y ROLLBACK COMPLETO' AS estado;
+"""
+    if args.revision_por_ficha:
+        migracion = (ROOT / "database/migrations/017_etl_revision_por_ficha.sql").read_text(encoding="utf-8")
+        bloques = re.sub(r"(?m)^--[^\n]*\n", "", migracion).strip()
+        if not bloques.startswith("BEGIN;") or not bloques.endswith("COMMIT;"):
+            raise ValueError("Migracion 017 sin limites de transaccion esperados")
+        cuerpo = bloques[len("BEGIN;"):-len("COMMIT;")]
+        if re.search(r"(?mi)^\s*(?:BEGIN|COMMIT|ROLLBACK)\s*;", cuerpo):
+            raise ValueError("Transaccion inesperada en migracion 017")
+        pruebas += "\n" + cuerpo + "\n" + (
+            ROOT / "database/tests/011_etl15d_verificar_agrupacion.sql"
+        ).read_text(encoding="utf-8")
+        final += """
+DO $final15d$
+BEGIN
+ IF to_regprocedure('public.listar_etl_documentacion_ficha(text,text,text,integer)') IS NOT NULL THEN
+    RAISE EXCEPTION 'Rollback de agrupacion incompleto';
+ END IF;
+END;
+$final15d$;
+SELECT 'PASS: ETL-15D, REVISION POR FICHA Y ROLLBACK COMPLETO' AS estado;
 """
     # La simulacion original permanece intacta. Se inserta la prueba justo
     # antes de su ROLLBACK; si psql falla, al desconectarse revierte la transaccion.
