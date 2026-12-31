@@ -1,6 +1,7 @@
 import { mountRevisionETL } from './revision-etl.js';
 import { mountPublicacionETL } from './publicacion-etl.js';
 import { mountPublicacionDocumental } from './publicacion-documental.js';
+import { mountCalidadDepartamental } from './calidad-departamental.js';
 
 export function dashboard(root, client, session, role, logout) {
   const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;if(cls)n.className=cls;return n;};
@@ -67,6 +68,8 @@ export function dashboard(root, client, session, role, logout) {
     mountPublicacionETL(etl,client,()=>v===version,async message=>{publicacionFeedback=message;await open('Publicaciones');});
     const documental=el('article',undefined,'surface');content.append(documental);
     mountPublicacionDocumental(documental,client,()=>v===version);
+    const calidad=el('article',undefined,'surface');content.append(calidad);
+    mountCalidadDepartamental(calidad,client,()=>v===version);
     const panel=el('article',undefined,'surface');content.append(panel);panel.append(el('h2','Publicaciones autorizadas'),el('p','Revisar nombre y ubicación municipal antes de autorizar. No incluye imágenes ni coordenadas.','muted'));
     try{const [rows,t]=await Promise.all([allSites(),territory()]);if(v!==version||!panel.isConnected)return;
     const form=el('form'),site=el('select'),note=el('textarea'),preview=el('pre'),status=el('p');siteFilters(t,rows,site,form,()=>{preview.textContent='';});site.required=true;note.required=true;note.maxLength=2000;note.placeholder='Justificación de la decisión';const l=el('label','Sitio');l.append(site);form.append(l,preview,note);
