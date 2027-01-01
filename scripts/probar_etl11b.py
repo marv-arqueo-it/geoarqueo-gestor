@@ -66,7 +66,10 @@ def main():
                         help="Simula ETL-15D, agrupacion por ficha y decisiones parciales")
     parser.add_argument("--publicacion-documental", action="store_true",
                         help="Simula ETL-15E: autorización y exportación documental")
+    parser.add_argument("--edicion-lotes", action="store_true",
+                        help="Simula ETL-16A: edición, lotes y diagnóstico de calidad")
     args = parser.parse_args()
+    args.publicacion_documental = args.publicacion_documental or args.edicion_lotes
     args.revision_por_ficha = args.revision_por_ficha or args.publicacion_documental
     args.revision_documental = args.revision_documental or args.revision_por_ficha
     args.enriquecimiento = args.enriquecimiento or args.revision_documental
@@ -181,6 +184,29 @@ BEGIN
 END;
 $final15e$;
 SELECT 'PASS: ETL-15E, PUBLICACION DOCUMENTAL Y ROLLBACK COMPLETO' AS estado;
+"""
+    if args.edicion_lotes:
+        migracion = (ROOT / "database/migrations/019_etl_edicion_lotes_calidad.sql").read_text(encoding="utf-8")
+        bloques = re.sub(r"(?m)^--[^\n]*\n", "", migracion).strip()
+        if not bloques.startswith("BEGIN;") or not bloques.endswith("COMMIT;"):
+            raise ValueError("Migracion 019 sin limites de transaccion esperados")
+        cuerpo = bloques[len("BEGIN;"):-len("COMMIT;")]
+        if re.search(r"(?mi)^\s*(?:BEGIN|COMMIT|ROLLBACK)\s*;", cuerpo):
+            raise ValueError("Transaccion inesperada en migracion 019")
+        pruebas += "\n" + cuerpo + "\n" + (
+            ROOT / "database/tests/013_etl16a_verificar_edicion_lotes.sql"
+        ).read_text(encoding="utf-8")
+        final += """
+DO $final16a$
+BEGIN
+ IF to_regclass('etl.alertas_calidad_departamental') IS NOT NULL
+    OR to_regprocedure('public.autorizar_lote_documental_publico(jsonb,boolean)') IS NOT NULL
+    OR to_regprocedure('public.informe_calidad_departamental(text,integer)') IS NOT NULL THEN
+    RAISE EXCEPTION 'Rollback ETL-16A incompleto';
+ END IF;
+END;
+$final16a$;
+SELECT 'PASS: ETL-16A, EDICION, LOTES, CALIDAD Y ROLLBACK COMPLETO' AS estado;
 """
     # La simulacion original permanece intacta. Se inserta la prueba justo
     # antes de su ROLLBACK; si psql falla, al desconectarse revierte la transaccion.
