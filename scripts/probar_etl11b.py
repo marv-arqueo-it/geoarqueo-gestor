@@ -68,7 +68,10 @@ def main():
                         help="Simula ETL-15E: autorización y exportación documental")
     parser.add_argument("--edicion-lotes", action="store_true",
                         help="Simula ETL-16A: edición, lotes y diagnóstico de calidad")
+    parser.add_argument("--sincronizacion", action="store_true",
+                        help="Simula ETL-16B: exportador aislado, sin publicar")
     args = parser.parse_args()
+    args.edicion_lotes = args.edicion_lotes or args.sincronizacion
     args.publicacion_documental = args.publicacion_documental or args.edicion_lotes
     args.revision_por_ficha = args.revision_por_ficha or args.publicacion_documental
     args.revision_documental = args.revision_documental or args.revision_por_ficha
@@ -207,6 +210,29 @@ BEGIN
 END;
 $final16a$;
 SELECT 'PASS: ETL-16A, EDICION, LOTES, CALIDAD Y ROLLBACK COMPLETO' AS estado;
+"""
+    if args.sincronizacion:
+        migracion = (ROOT / "database/migrations/020_etl_exportador_geoportal.sql").read_text(encoding="utf-8")
+        bloques = re.sub(r"(?m)^--[^\n]*\n", "", migracion).strip()
+        if not bloques.startswith("BEGIN;") or not bloques.endswith("COMMIT;"):
+            raise ValueError("Migracion 020 sin limites de transaccion esperados")
+        cuerpo = bloques[len("BEGIN;"):-len("COMMIT;")]
+        if re.search(r"(?mi)^\s*(?:BEGIN|COMMIT|ROLLBACK)\s*;", cuerpo):
+            raise ValueError("Transaccion inesperada en migracion 020")
+        pruebas += "\n" + cuerpo + "\n" + (
+            ROOT / "database/tests/014_etl16b_verificar_exportacion.sql"
+        ).read_text(encoding="utf-8")
+        final += """
+DO $final16b$
+BEGIN
+ IF to_regclass('etl.exportadores_geoportal') IS NOT NULL
+    OR to_regprocedure('public.exportar_geoportal_sincronizado()') IS NOT NULL
+    OR EXISTS (SELECT 1 FROM auth.users WHERE id='00000000-0000-4000-8000-000000000099') THEN
+    RAISE EXCEPTION 'Rollback ETL-16B incompleto';
+ END IF;
+END;
+$final16b$;
+SELECT 'PASS: ETL-16B, EXPORTADOR AISLADO Y ROLLBACK COMPLETO' AS estado;
 """
     # La simulacion original permanece intacta. Se inserta la prueba justo
     # antes de su ROLLBACK; si psql falla, al desconectarse revierte la transaccion.
